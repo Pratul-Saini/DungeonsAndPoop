@@ -1,0 +1,7 @@
+# Matt Pocock agent skills (local config and working files)
+CLAUDE.md
+docs/agents/
+.scratch/
+GLOSSARY.md
+GLOSSARY-MAP.md
+docs/adr/
