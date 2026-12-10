@@ -26,8 +26,9 @@ export const startApp = (narrator: NarratorModel, store = new AdventureStore(new
 
 export async function createAdventure(app: App, character: CharacterCreationRequest = wren): Promise<string> {
   const res = await app.inject({ method: 'POST', url: '/api/adventures', payload: character });
-  if (res.statusCode !== 201) throw new Error(`Could not create an Adventure: ${res.payload}`);
-  return res.json().id;
+  const created = parseSse(res.payload).find((e) => e.type === 'adventureCreated');
+  if (!created) throw new Error(`Could not create an Adventure: ${res.payload}`);
+  return created.data.adventure.id;
 }
 
 export const getAdventure = async (app: App, id: string) =>

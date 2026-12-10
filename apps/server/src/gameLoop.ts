@@ -1,18 +1,29 @@
 import { randomUUID } from 'node:crypto';
-import { apply, createCharacter, starterAdventure, type AdventureEvent, type PlayerAction } from '@dap/engine';
+import {
+  apply,
+  beginAdventure,
+  currentLocation,
+  type AdventureEvent,
+  type AdventureSkeleton,
+  type Character,
+  type PlayerAction,
+} from '@dap/engine';
 import type {
+  AdventureCreationEvent,
   AdventureSummary,
   AdventureView,
-  CharacterCreationRequest,
+  GenerationStep,
   LogEntry,
   PlayerActionEvent,
 } from './api/schemas.ts';
-import type { ZodError } from 'zod';
+import type { z, ZodError } from 'zod';
+import { STEP_DEFINITIONS, type StepDefinition } from './narrator/generation.ts';
 import {
   narratorResponseSchemaFor,
   type NarratorModel,
   type NarratorRequest,
   type NarratorResponse,
+  type RejectedResponse,
 } from './narrator/model.ts';
 import type { AdventureStore, LibraryEntry, StoredAdventure } from './store.ts';
 
@@ -22,26 +33,52 @@ const MAX_NARRATOR_CALLS = 2;
 
 export const ACTION_NOT_USED_UP = 'The Narrator lost the thread. Your action was not used up.';
 
-export type StartAdventureResult = { ok: true; adventure: AdventureView } | { ok: false; errors: string[] };
+export const GENERATION_FAILED =
+  'The Narrator could not finish drafting your Adventure, so nothing was saved. Try again, or adjust your Character.';
 
-// Uses the hardcoded starter world until Adventure Skeleton generation lands.
-export function startAdventure(creation: CharacterCreationRequest, store: AdventureStore): StartAdventureResult {
-  const created = createCharacter(creation);
-  if (!created.ok) return created;
-  const state = starterAdventure(created.character);
-  const adventure: StoredAdventure = {
-    id: randomUUID(),
-    state,
-    log: [
-      { kind: 'scene', title: 'The Toll at Dusk' },
-      {
-        kind: 'narration',
-        text: `Fog rolls off the marsh as ${state.character.name} reaches ${state.location}. Somewhere beneath the water, a bell tolls that no one has rung in forty years.`,
-      },
-    ],
+// Saved only once every step has succeeded, so a failed generation leaves nothing half-made in the library.
+export async function generateAdventure(
+  character: Character,
+  narrator: NarratorModel,
+  store: AdventureStore,
+  emit: (event: AdventureCreationEvent) => void,
+): Promise<void> {
+  let skeleton: Partial<AdventureSkeleton> = {};
+  const run = async <T>(step: GenerationStep, definition: StepDefinition<T>) => {
+    emit({ type: 'generationStep', step, status: 'working' });
+    const value = await callWithOneRetry(
+      (retry) => narrator.generate({ step, character, skeleton, ...(retry && { retry }) }),
+      (raw) => validate(definition.schema, raw, (v) => definition.check(v, skeleton)),
+      () => emit({ type: 'generationStep', step, status: 'retrying' }),
+    );
+    if (value === undefined) return undefined;
+    const reveal = definition.reveal?.(value);
+    emit({ type: 'generationStep', step, status: 'done', ...(reveal && { reveal }) });
+    return value;
   };
-  store.create(adventure);
-  return { ok: true, adventure: toView(adventure) };
+  const fail = () => emit({ type: 'error', message: GENERATION_FAILED });
+
+  const world = await run('world', STEP_DEFINITIONS.world);
+  if (!world) return fail();
+  skeleton = world;
+  const quest = await run('quest', STEP_DEFINITIONS.quest);
+  if (!quest) return fail();
+  skeleton = { ...world, ...quest };
+  const npcs = await run('npcs', STEP_DEFINITIONS.npcs);
+  if (!npcs) return fail();
+  const complete: AdventureSkeleton = { ...world, ...quest, ...npcs };
+  skeleton = complete;
+
+  const begun = beginAdventure(character, complete);
+  // Each step already checked its part, so this means the steps and the engine disagree.
+  if (!begun.ok) throw new Error(`Generated Skeleton was rejected: ${begun.errors.join('; ')}`);
+  const opening = await run('opening', STEP_DEFINITIONS.opening);
+  if (!opening) return fail();
+
+  const { state, events } = apply(begun.state, { type: 'openAdventure', ...opening });
+  const adventure: StoredAdventure = { id: randomUUID(), state, log: events.map(toLogEntry) };
+  store.create(adventure, complete);
+  emit({ type: 'adventureCreated', adventure: toView(adventure) });
 }
 
 export async function takePlayerAction(
@@ -91,14 +128,42 @@ async function narrate(
   emit: (event: PlayerActionEvent) => void,
 ): Promise<NarratorResponse | undefined> {
   const schema = narratorResponseSchemaFor(request.playerAction.source);
-  for (let call = 1; call <= MAX_NARRATOR_CALLS; call++) {
-    emit({ type: 'narratorStatus', status: request.retry ? 'retrying' : 'thinking' });
-    const raw = await narrator.respond(request, { narrationDelta: (text) => emit({ type: 'narrationDelta', text }) });
-    const result = schema.safeParse(raw);
-    if (result.success) return result.data;
-    request = { ...request, retry: { previousResponse: raw, errors: describeIssues(result.error) } };
+  emit({ type: 'narratorStatus', status: 'thinking' });
+  return callWithOneRetry(
+    (retry) =>
+      narrator.respond(
+        { ...request, ...(retry && { retry }) },
+        { narrationDelta: (text) => emit({ type: 'narrationDelta', text }) },
+      ),
+    (raw) => validate(schema, raw),
+    () => emit({ type: 'narratorStatus', status: 'retrying' }),
+  );
+}
+
+type Validated<T> = { ok: true; value: T } | { ok: false; errors: string[] };
+
+// A rejected response is retried once with its errors, within the call budget.
+async function callWithOneRetry<T>(
+  call: (retry: RejectedResponse | undefined) => Promise<unknown>,
+  check: (raw: unknown) => Validated<T>,
+  onRetry: () => void,
+): Promise<T | undefined> {
+  let retry: RejectedResponse | undefined;
+  for (let n = 1; n <= MAX_NARRATOR_CALLS; n++) {
+    if (retry) onRetry();
+    const raw = await call(retry);
+    const result = check(raw);
+    if (result.ok) return result.value;
+    retry = { previousResponse: raw, errors: result.errors };
   }
   return undefined;
+}
+
+function validate<T>(schema: z.ZodType<T>, raw: unknown, rules: (value: T) => string[] = () => []): Validated<T> {
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) return { ok: false, errors: describeIssues(parsed.error) };
+  const errors = rules(parsed.data);
+  return errors.length ? { ok: false, errors } : { ok: true, value: parsed.data };
 }
 
 function describeIssues(error: ZodError): string[] {
@@ -109,7 +174,7 @@ export function toView({ id, state, log }: StoredAdventure): AdventureView {
   return {
     id,
     title: state.title,
-    location: state.location,
+    location: currentLocation(state).name,
     character: state.character,
     suggestedActions: state.suggestedActions,
     log,
@@ -118,7 +183,13 @@ export function toView({ id, state, log }: StoredAdventure): AdventureView {
 
 export function toSummary({ id, state, lastPlayedAt }: LibraryEntry): AdventureSummary {
   const { name, class: className, level } = state.character;
-  return { id, title: state.title, character: { name, class: className, level }, location: state.location, lastPlayedAt };
+  return {
+    id,
+    title: state.title,
+    character: { name, class: className, level },
+    location: currentLocation(state).name,
+    lastPlayedAt,
+  };
 }
 
 function toLogEntry(event: AdventureEvent): LogEntry {

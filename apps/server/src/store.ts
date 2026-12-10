@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { AdventureState } from '@dap/engine';
+import type { AdventureSkeleton, AdventureState } from '@dap/engine';
 import type { LogEntry } from './api/schemas.ts';
 
 export interface StoredAdventure {
@@ -30,7 +30,6 @@ export class AdventureStore {
     { now = () => new Date() }: { now?: () => Date } = {},
   ) {
     this.now = now;
-    // skeleton stays NULL until Adventure Skeleton generation lands.
     db.exec(`
       CREATE TABLE IF NOT EXISTS adventures (
         id TEXT PRIMARY KEY,
@@ -63,11 +62,11 @@ export class AdventureStore {
     return rows.map((r) => ({ id: r.id, state: JSON.parse(r.state), lastPlayedAt: r.last_played_at }));
   }
 
-  create({ id, state, log }: StoredAdventure): void {
+  create({ id, state, log }: StoredAdventure, skeleton: AdventureSkeleton): void {
     this.transaction(() => {
       this.db
-        .prepare('INSERT INTO adventures (id, state, last_played_at) VALUES (?, ?, ?)')
-        .run(id, JSON.stringify(state), this.now().toISOString());
+        .prepare('INSERT INTO adventures (id, state, skeleton, last_played_at) VALUES (?, ?, ?, ?)')
+        .run(id, JSON.stringify(state), JSON.stringify(skeleton), this.now().toISOString());
       this.appendLog(id, 0, log);
     });
   }

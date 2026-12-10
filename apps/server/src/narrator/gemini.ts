@@ -1,10 +1,25 @@
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
-import { narratorResponseSchema, type NarratorModel, type NarratorRequest, type NarratorStream } from './model.ts';
+import type { GenerationStep } from '../api/schemas.ts';
+import { STEP_DEFINITIONS } from './generation.ts';
+import {
+  narratorResponseSchema,
+  type GenerationRequest,
+  type NarratorModel,
+  type NarratorRequest,
+  type NarratorStream,
+} from './model.ts';
 import { NarrationStream } from './narrationStream.ts';
-import { buildPrompt } from './prompt.ts';
+import { buildGenerationPrompt, buildPrompt } from './prompt.ts';
 
-const { $schema: _, ...responseJsonSchema } = z.toJSONSchema(narratorResponseSchema, { io: 'input' });
+const toJsonSchema = (schema: z.ZodType) => {
+  const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema, { io: 'input' });
+  return jsonSchema;
+};
+const responseJsonSchema = toJsonSchema(narratorResponseSchema);
+const generationJsonSchemas = Object.fromEntries(
+  Object.entries(STEP_DEFINITIONS).map(([step, { schema }]) => [step, toJsonSchema(schema)]),
+) as Record<GenerationStep, object>;
 
 export class GeminiNarrator implements NarratorModel {
   private readonly client: GoogleGenAI;
@@ -29,11 +44,29 @@ export class GeminiNarrator implements NarratorModel {
       const delta = narration.push(chunk.text ?? '');
       if (delta) stream.narrationDelta(delta);
     }
-    // Unparseable output is still returned, so the game loop's validation can report it back to the model.
-    try {
-      return JSON.parse(narration.raw);
-    } catch {
-      return narration.raw;
-    }
+    return parseOrRaw(narration.raw);
+  }
+
+  async generate(request: GenerationRequest): Promise<unknown> {
+    const { system, user } = buildGenerationPrompt(request);
+    const response = await this.client.models.generateContent({
+      model: this.model,
+      contents: user,
+      config: {
+        systemInstruction: system,
+        responseMimeType: 'application/json',
+        responseJsonSchema: generationJsonSchemas[request.step],
+      },
+    });
+    return parseOrRaw(response.text ?? '');
+  }
+}
+
+// Unparseable output is still returned, so the game loop's validation can report it back to the model.
+function parseOrRaw(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
   }
 }

@@ -1,4 +1,5 @@
 import type {
+  AdventureCreationEvent,
   AdventureSummary,
   AdventureView,
   CharacterCreationRequest,
@@ -28,24 +29,33 @@ export async function submitPlayerAction(
     throw new Error(body?.message ?? `The Narrator could not be reached (${res.status}).`);
   }
 
-  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  const finished = await readEvents<PlayerActionEvent>(res.body, onEvent, (e) => e.type === 'stateApplied' || e.type === 'error');
+  if (!finished) throw new Error('The Narrator was interrupted. Your action was not used up.');
+}
+
+// Resolves whether a final event arrived before the stream closed.
+async function readEvents<E>(
+  body: NonNullable<Response['body']>,
+  onEvent: (event: E) => void,
+  isFinal: (event: E) => boolean,
+): Promise<boolean> {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
   let finished = false;
   for (;;) {
     const { value, done } = await reader.read();
-    if (done) break;
+    if (done) return finished;
     buffer += value;
     const blocks = buffer.split('\n\n');
     buffer = blocks.pop()!;
     for (const block of blocks) {
       const data = block.split('\n').find((line) => line.startsWith('data: '));
       if (!data) continue;
-      const event = JSON.parse(data.slice('data: '.length)) as PlayerActionEvent;
-      finished ||= event.type === 'stateApplied' || event.type === 'error';
+      const event = JSON.parse(data.slice('data: '.length)) as E;
+      finished ||= isFinal(event);
       onEvent(event);
     }
   }
-  if (!finished) throw new Error('The Narrator was interrupted. Your action was not used up.');
 }
 
 export async function listAdventures(): Promise<AdventureSummary[]> {
@@ -54,15 +64,23 @@ export async function listAdventures(): Promise<AdventureSummary[]> {
   return res.json() as Promise<AdventureSummary[]>;
 }
 
-export async function createAdventure(character: CharacterCreationRequest): Promise<AdventureView> {
+export async function createAdventure(
+  character: CharacterCreationRequest,
+  onEvent: (event: AdventureCreationEvent) => void,
+): Promise<void> {
   const res = await fetch('/api/adventures', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(character),
   });
-  if (!res.ok) {
+  if (!res.ok || !res.body) {
     const body = (await res.json().catch(() => null)) as { message?: string; errors?: string[] } | null;
     throw new Error(body?.errors?.join(' ') || body?.message || `The Adventure could not be started (${res.status}).`);
   }
-  return res.json() as Promise<AdventureView>;
+  const finished = await readEvents<AdventureCreationEvent>(
+    res.body,
+    onEvent,
+    (e) => e.type === 'adventureCreated' || e.type === 'error',
+  );
+  if (!finished) throw new Error('The Narrator was interrupted while drafting your Adventure. Nothing was saved.');
 }

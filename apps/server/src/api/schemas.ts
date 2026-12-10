@@ -74,6 +74,22 @@ export type PlayerActionRequest = z.infer<typeof playerActionRequestSchema>;
 export const narratorStatusSchema = z.enum(['thinking', 'retrying', 'enteringChanges']);
 export type NarratorStatus = z.infer<typeof narratorStatusSchema>;
 
+// In the order they run; each later step builds on the earlier ones.
+export const generationStepSchema = z.enum(['world', 'quest', 'npcs', 'opening']);
+export type GenerationStep = z.infer<typeof generationStepSchema>;
+
+export const adventureCreationEventSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('generationStep'),
+    step: generationStepSchema,
+    status: z.enum(['working', 'retrying', 'done']),
+    reveal: z.string().optional(),
+  }),
+  z.object({ type: z.literal('adventureCreated'), adventure: adventureViewSchema }),
+  z.object({ type: z.literal('error'), message: z.string() }),
+]);
+export type AdventureCreationEvent = z.infer<typeof adventureCreationEventSchema>;
+
 export const playerActionEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('narratorStatus'), status: narratorStatusSchema }),
   z.object({ type: z.literal('narrationDelta'), text: z.string() }),

@@ -2,17 +2,26 @@ import { PassThrough } from 'node:stream';
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import type { AdventureState, PlayerAction } from '@dap/engine';
+import { createCharacter, type AdventureState, type PlayerAction } from '@dap/engine';
+import type { FastifyReply } from 'fastify';
 import {
   adventureParamsSchema,
   adventureSummarySchema,
   adventureViewSchema,
   characterCreationRequestSchema,
   playerActionRequestSchema,
+  type AdventureCreationEvent,
   type PlayerActionEvent,
   type PlayerActionRequest,
 } from './api/schemas.ts';
-import { ACTION_NOT_USED_UP, startAdventure, takePlayerAction, toSummary, toView } from './gameLoop.ts';
+import {
+  ACTION_NOT_USED_UP,
+  GENERATION_FAILED,
+  generateAdventure,
+  takePlayerAction,
+  toSummary,
+  toView,
+} from './gameLoop.ts';
 import type { NarratorModel } from './narrator/model.ts';
 import type { AdventureStore } from './store.ts';
 
@@ -36,13 +45,28 @@ export function buildApp({ narrator, store, logger = false }: AppOptions) {
     store.list().map(toSummary),
   );
 
+  // Responds with an SSE stream of AdventureCreationEvents once the Character is valid.
   app.post(
     '/api/adventures',
-    { schema: { body: characterCreationRequestSchema, response: { 201: adventureViewSchema, 400: rejectedSchema } } },
+    {
+      schema: {
+        body: characterCreationRequestSchema,
+        response: { 200: z.instanceof(PassThrough), 400: rejectedSchema },
+      },
+    },
     async (req, reply) => {
-      const result = startAdventure(req.body, store);
-      if (!result.ok) return reply.code(400).send({ message: 'That Character cannot be created', errors: result.errors });
-      return reply.code(201).send(result.adventure);
+      const created = createCharacter(req.body);
+      if (!created.ok) {
+        return reply.code(400).send({ message: 'That Character cannot be created', errors: created.errors });
+      }
+      const { stream, emit } = eventStream<AdventureCreationEvent>();
+      generateAdventure(created.character, narrator, store, emit)
+        .catch((err: unknown) => {
+          req.log.error(err, 'Adventure generation failed');
+          emit({ type: 'error', message: GENERATION_FAILED });
+        })
+        .finally(() => stream.end());
+      return sendStream(reply, stream);
     },
   );
 
@@ -77,9 +101,7 @@ export function buildApp({ narrator, store, logger = false }: AppOptions) {
       if (!playerAction) return reply.code(409).send({ message: 'That choice is no longer on offer' });
       actionsInFlight.add(id);
 
-      const stream = new PassThrough();
-      const emit = (event: PlayerActionEvent) =>
-        stream.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      const { stream, emit } = eventStream<PlayerActionEvent>();
 
       takePlayerAction(adventure, playerAction, narrator, store, emit)
         .catch((err: unknown) => {
@@ -91,12 +113,21 @@ export function buildApp({ narrator, store, logger = false }: AppOptions) {
           stream.end();
         });
 
-      return reply.header('content-type', 'text/event-stream').header('cache-control', 'no-cache').send(stream);
+      return sendStream(reply, stream);
     },
   );
 
   return app;
 }
+
+function eventStream<E extends { type: string }>() {
+  const stream = new PassThrough();
+  const emit = (event: E) => stream.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+  return { stream, emit };
+}
+
+const sendStream = (reply: FastifyReply, stream: PassThrough) =>
+  reply.header('content-type', 'text/event-stream').header('cache-control', 'no-cache').send(stream);
 
 function toPlayerAction(request: PlayerActionRequest, state: AdventureState): PlayerAction | undefined {
   if (request.kind === 'custom') return { text: request.text, source: 'custom' };

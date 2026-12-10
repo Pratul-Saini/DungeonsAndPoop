@@ -5,25 +5,22 @@ import { AdventureStore } from './store.ts';
 import { createAdventure, ferryman, getAdventure, listAdventures, startApp, submit, wren } from './testing.ts';
 
 describe('creating a Character', () => {
-  it('starts a new Adventure in the starter world that the library lists and that can be resumed', async () => {
+  it('starts a new Adventure that the library lists and that can be resumed', async () => {
     const app = startApp(new ScriptedNarrator([]));
 
-    const created = await app.inject({ method: 'POST', url: '/api/adventures', payload: wren });
+    const id = await createAdventure(app);
 
-    expect(created.statusCode).toBe(201);
-    const adventure = created.json();
+    const adventure = await getAdventure(app, id);
     expect(adventure.character).toMatchObject({ name: 'Wren Ashdown', class: 'Rogue', level: 1, resource: 'Stamina' });
-    expect(adventure.log.at(-1).text).toContain('Wren Ashdown');
     expect(await listAdventures(app)).toEqual([
       {
-        id: adventure.id,
+        id,
         title: adventure.title,
         character: { name: 'Wren Ashdown', class: 'Rogue', level: 1 },
         location: adventure.location,
         lastPlayedAt: expect.any(String),
       },
     ]);
-    expect(await getAdventure(app, adventure.id)).toEqual(adventure);
   });
 
   it('rejects an invalid point-buy allocation and saves nothing', async () => {

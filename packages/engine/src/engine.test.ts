@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { apply, CLASSES, createCharacter, starterAdventure } from './index.ts';
+import { apply, beginAdventure } from './index.ts';
+import { skeleton, wren } from './testing.ts';
 
-const created = createCharacter({
-  name: 'Wren Ashdown',
-  description: '',
-  background: '',
-  class: 'Rogue',
-  attributes: CLASSES.Rogue.recommendedSpread,
-});
-if (!created.ok) throw new Error(created.errors.join('\n'));
-const adventure = () => starterAdventure(created.character);
+const begun = beginAdventure(wren, skeleton);
+if (!begun.ok) throw new Error(begun.errors.join('\n'));
+const adventure = () => begun.state;
 
 describe('resolving a custom Player Action', () => {
   it('records the action, then any new Scene, then the narration, and adopts the new suggested actions', () => {

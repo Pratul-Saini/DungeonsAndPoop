@@ -1,13 +1,26 @@
 import { z } from 'zod';
-import type { ActionSource, AdventureState, PlayerAction } from '@dap/engine';
-import { suggestedActionSchema, type LogEntry } from '../api/schemas.ts';
+import type { ActionSource, AdventureSkeleton, AdventureState, Character, PlayerAction } from '@dap/engine';
+import { suggestedActionSchema, type GenerationStep, type LogEntry } from '../api/schemas.ts';
+
+export interface RejectedResponse {
+  previousResponse: unknown;
+  errors: string[];
+}
 
 export interface NarratorRequest {
   adventure: AdventureState;
   recentExchanges: LogEntry[];
   chronicle: string[];
   playerAction: PlayerAction;
-  retry?: { previousResponse: unknown; errors: string[] };
+  retry?: RejectedResponse;
+}
+
+// One bounded step of Adventure Skeleton generation, given what the earlier steps produced.
+export interface GenerationRequest {
+  step: GenerationStep;
+  character: Character;
+  skeleton: Partial<AdventureSkeleton>;
+  retry?: RejectedResponse;
 }
 
 export interface NarratorStream {
@@ -17,6 +30,7 @@ export interface NarratorStream {
 // Returns raw output because model output can't be trusted until the game loop validates it.
 export interface NarratorModel {
   respond(request: NarratorRequest, stream: NarratorStream): Promise<unknown>;
+  generate(request: GenerationRequest): Promise<unknown>;
 }
 
 export const toolCallSchema = z.discriminatedUnion('tool', [

@@ -7,6 +7,12 @@ export type ClassName = (typeof CLASS_NAMES)[number];
 export const RESOURCES = ['Mana', 'Stamina'] as const;
 export type Resource = (typeof RESOURCES)[number];
 
+export const RELATIONSHIPS = ['Hostile', 'Unfriendly', 'Neutral', 'Friendly', 'Trusted'] as const;
+export type Relationship = (typeof RELATIONSHIPS)[number];
+
+// Balance numbers tuned in playtesting; the boss matches the level an Adventure is meant to end at.
+export const BALANCE = { bossLevel: 5 } as const;
+
 export const ITEM_KINDS = ['weapon', 'armor', 'consumable'] as const;
 
 export interface Item {

@@ -1,5 +1,6 @@
 import type { Character } from './character.ts';
-import type { Attribute } from './rulebook.ts';
+import type { Attribute, Relationship } from './rulebook.ts';
+import type { Boss, MainQuest, SignificantNpc, SkeletonLocation } from './skeleton.ts';
 
 export type ActionSource = 'suggested' | 'custom' | 'combat';
 
@@ -20,21 +21,46 @@ export type Classification = 'guaranteed' | 'uncertain' | 'impossible';
 // Proposals from the Narrator; the engine decides whether and how they apply.
 export type NarratorToolCall = { tool: 'start_scene'; title: string };
 
-export interface AdventureState {
-  title: string;
-  location: string;
-  character: Character;
-  suggestedActions: SuggestedAction[];
+export interface Location extends Omit<SkeletonLocation, 'connections'> {
+  connections: string[];
+  discovered: boolean;
 }
 
-export type Command = {
-  type: 'resolvePlayerAction';
-  action: PlayerAction;
-  narration: string;
+export interface Npc extends SignificantNpc {
+  relationship: Relationship;
+}
+
+export interface World {
+  premise: string;
+  locations: Location[];
+  mainQuest: MainQuest;
+  boss: Boss & { level: number };
+  npcs: Npc[];
+}
+
+export interface AdventureState {
+  title: string;
+  locationId: string;
+  character: Character;
   suggestedActions: SuggestedAction[];
-  toolCalls?: NarratorToolCall[];
-  classification?: Classification;
-};
+  world: World;
+}
+
+export type Command =
+  | {
+      type: 'resolvePlayerAction';
+      action: PlayerAction;
+      narration: string;
+      suggestedActions: SuggestedAction[];
+      toolCalls?: NarratorToolCall[];
+      classification?: Classification;
+    }
+  | {
+      type: 'openAdventure';
+      narration: string;
+      suggestedActions: SuggestedAction[];
+      toolCalls?: NarratorToolCall[];
+    };
 
 export type AdventureEvent =
   | { type: 'playerActed'; text: string; source: ActionSource }
@@ -66,7 +92,22 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
           { type: 'narrated', text: command.narration },
         ],
       };
+    case 'openAdventure': {
+      // Arriving at the starting location opens a Scene even if the Narrator named none.
+      const scenes = (command.toolCalls ?? []).map(applyToolCall);
+      return {
+        state: { ...state, suggestedActions: command.suggestedActions },
+        events: [
+          ...(scenes.length ? scenes : [{ type: 'sceneStarted' as const, title: currentLocation(state).name }]),
+          { type: 'narrated', text: command.narration },
+        ],
+      };
+    }
   }
+}
+
+export function currentLocation(state: AdventureState): Location {
+  return state.world.locations.find((l) => l.id === state.locationId)!;
 }
 
 function applyToolCall(call: NarratorToolCall): AdventureEvent {
@@ -74,14 +115,4 @@ function applyToolCall(call: NarratorToolCall): AdventureEvent {
     case 'start_scene':
       return { type: 'sceneStarted', title: call.title };
   }
-}
-
-// Placeholder world until Adventure Skeleton generation exists.
-export function starterAdventure(character: Character): AdventureState {
-  return {
-    title: 'The Drowned Bell',
-    location: 'Saltmarsh',
-    character,
-    suggestedActions: [{ label: 'Follow the toll of the bell' }, { label: 'Ask the ferryman about the chapel' }],
-  };
 }

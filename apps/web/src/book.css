@@ -175,6 +175,22 @@ a { color: inherit; }
 .creation-submit { justify-content: flex-end; margin-top: 22px; }
 .creation-submit button { font-size: 18px; padding: 6px 16px; }
 
+/* Adventure Skeleton generation */
+.gen { display: grid; gap: 14px; max-width: 620px; margin: 0 auto; }
+.gen li { display: flex; gap: 14px; align-items: flex-start; transition: opacity 0.4s; }
+.gen li.is-pending { opacity: 0.4; }
+.gen-mark {
+  flex: none; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--ink-soft); border-radius: 50%; color: var(--ink-soft); font-size: 13px; font-style: italic;
+}
+.gen li.is-working .gen-mark, .gen li.is-retrying .gen-mark { border-color: var(--oxblood); color: var(--oxblood); }
+.gen li.is-done .gen-mark { background: #4d6b3a; border-color: #4d6b3a; color: #fff; font-style: normal; }
+.gen li.is-failed .gen-mark { background: var(--oxblood); border-color: var(--oxblood); color: #fff; font-style: normal; }
+.gen-label { font-size: 18px; }
+.gen-note { font-size: 14px; font-style: italic; color: var(--ink-soft); }
+.gen-reveal { font-style: italic; color: var(--oxblood); margin-top: 2px; animation: reveal-in 0.5s ease-out; }
+@keyframes reveal-in { from { opacity: 0; transform: translateY(-4px); } }
+
 @media (max-width: 820px) {
   .classes { grid-template-columns: 1fr; }
   .runhead-back { position: static; margin-right: 8px; }
