@@ -7,3 +7,4 @@ GLOSSARY-MAP.md
 docs/adr/
 node_modules/
 dist/
+data/

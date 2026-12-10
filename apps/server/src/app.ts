@@ -10,17 +10,17 @@ import {
 } from './api/schemas.ts';
 import { takePlayerAction, toView } from './gameLoop.ts';
 import type { NarratorModel } from './narrator/model.ts';
-import { AdventureStore } from './store.ts';
+import type { AdventureStore } from './store.ts';
 
 export interface AppOptions {
   narrator: NarratorModel;
-  store?: AdventureStore;
+  store: AdventureStore;
   logger?: boolean;
 }
 
 const messageSchema = z.object({ message: z.string() });
 
-export function buildApp({ narrator, store = new AdventureStore(), logger = false }: AppOptions) {
+export function buildApp({ narrator, store, logger = false }: AppOptions) {
   const app = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);

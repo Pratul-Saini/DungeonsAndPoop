@@ -28,8 +28,8 @@ export async function takePlayerAction(
     suggestedActions: response.suggestedActions,
   });
   const entries = events.map(toLogEntry);
+  store.recordPlayerAction(adventure.id, state, entries);
   const next = { ...adventure, state, log: [...adventure.log, ...entries] };
-  store.save(next);
 
   for (const entry of entries) emit({ type: 'logEntry', entry });
   emit({ type: 'stateApplied', adventure: toView(next) });

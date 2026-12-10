@@ -1,6 +1,9 @@
+import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app.ts';
+import type { NarratorModel } from './narrator/model.ts';
 import { ScriptedNarrator } from './narrator/scripted.ts';
+import { AdventureStore } from './store.ts';
 
 const ferryman = {
   narration: 'The ferryman spits into the marsh.',
@@ -27,13 +30,16 @@ function deferred() {
   return { promise, resolve };
 }
 
+const startApp = (narrator: NarratorModel, db = new DatabaseSync(':memory:')) =>
+  buildApp({ narrator, store: new AdventureStore(db) });
+
 const submit = (app: ReturnType<typeof buildApp>, text: string) =>
   app.inject({ method: 'POST', url: '/api/adventures/starter/actions', payload: { kind: 'custom', text } });
 
 describe('submitting a custom Player Action', () => {
   it('streams the narration, then applies the log entries and state, and keeps them on the Adventure', async () => {
     const narrator = new ScriptedNarrator([ferryman]);
-    const app = buildApp({ narrator });
+    const app = startApp(narrator);
 
     const res = await submit(app, 'I ask who rings the bell');
 
@@ -80,7 +86,7 @@ describe('submitting a custom Player Action', () => {
       }
       return ferryman;
     });
-    const app = buildApp({ narrator });
+    const app = startApp(narrator);
 
     const first = submit(app, 'I ask who rings the bell');
     await narratorStarted.promise;
@@ -96,7 +102,7 @@ describe('submitting a custom Player Action', () => {
 
   it('does not use up the action when the Narrator response is invalid, and frees the Adventure for the next one', async () => {
     const narrator = new ScriptedNarrator([{ narration: 'The ferryman' }, ferryman]);
-    const app = buildApp({ narrator });
+    const app = startApp(narrator);
     const before = (await app.inject({ method: 'GET', url: '/api/adventures/starter' })).json();
 
     const failed = parseSse((await submit(app, 'I ask who rings the bell')).payload);
@@ -105,5 +111,20 @@ describe('submitting a custom Player Action', () => {
     expect(failed.some((e) => e.type === 'logEntry' || e.type === 'stateApplied')).toBe(false);
     expect((await app.inject({ method: 'GET', url: '/api/adventures/starter' })).json()).toEqual(before);
     expect(parseSse((await submit(app, 'I ask who rings the bell')).payload).at(-1)?.type).toBe('stateApplied');
+  });
+});
+
+describe('autosave and resume', () => {
+  it('resumes every Player Action after the server restarts on the same database', async () => {
+    const db = new DatabaseSync(':memory:');
+    const before = startApp(new ScriptedNarrator([ferryman, ferryman]), db);
+    await submit(before, 'I ask who rings the bell');
+    const last = parseSse((await submit(before, 'I pay for passage')).payload).at(-1)!.data.adventure;
+    await before.close();
+
+    const after = startApp(new ScriptedNarrator([]), db);
+    const resumed = (await after.inject({ method: 'GET', url: '/api/adventures/starter' })).json();
+
+    expect(resumed).toEqual(last);
   });
 });
