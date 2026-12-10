@@ -7,6 +7,7 @@ import {
   DIFFICULTIES,
   DIRECT_COMMAND_TYPES,
   DRAWERS,
+  RARITIES,
   RESOURCES,
   WEAPON_TYPES,
 } from '@dap/engine';
@@ -62,10 +63,24 @@ export const characterCreationRequestSchema = z.object({
 });
 export type CharacterCreationRequest = z.infer<typeof characterCreationRequestSchema>;
 
-const typeOf = <T extends object>(types: T) => z.enum(Object.keys(types) as [Extract<keyof T, string>]);
+export const typeOf = <T extends object>(types: T) => z.enum(Object.keys(types) as [Extract<keyof T, string>]);
 const itemSchema = z.discriminatedUnion('kind', [
-  z.object({ name: z.string(), kind: z.literal('weapon'), type: typeOf(WEAPON_TYPES), quantity: z.int(), equipped: z.boolean().optional() }),
-  z.object({ name: z.string(), kind: z.literal('armor'), type: typeOf(ARMOR_TYPES), quantity: z.int(), equipped: z.boolean().optional() }),
+  z.object({
+    name: z.string(),
+    kind: z.literal('weapon'),
+    type: typeOf(WEAPON_TYPES),
+    rarity: z.enum(RARITIES).optional(),
+    quantity: z.int(),
+    equipped: z.boolean().optional(),
+  }),
+  z.object({
+    name: z.string(),
+    kind: z.literal('armor'),
+    type: typeOf(ARMOR_TYPES),
+    rarity: z.enum(RARITIES).optional(),
+    quantity: z.int(),
+    equipped: z.boolean().optional(),
+  }),
   z.object({ name: z.string(), kind: z.literal('consumable'), type: typeOf(CONSUMABLE_TYPES), quantity: z.int() }),
 ]);
 export type ItemView = z.infer<typeof itemSchema>;
@@ -77,6 +92,7 @@ export const characterViewSchema = z.object({
   class: classSchema,
   level: z.int(),
   xp: z.int(),
+  crowns: z.int(),
   attributes: attributesSchema,
   health: z.int(),
   resource: z.enum(RESOURCES),

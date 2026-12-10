@@ -20,7 +20,58 @@ export const BALANCE = {
   resource: { base: 4, perLevel: 2 },
   // A consequence's harm, in health lost.
   harm: { minor: 3, moderate: 6, major: 10 },
+  startingCrowns: 10,
+  // What overcoming a challenge pays, by Reward Tier.
+  reward: { minor: { xp: 25, crowns: 5 }, moderate: { xp: 50, crowns: 15 }, major: { xp: 100, crowns: 30 } },
+  // The tier a check's Difficulty can justify, so an easy feat cannot be farmed for major rewards.
+  rewardCap: { Easy: 'minor', Moderate: 'moderate', Hard: 'major' },
+  // Highest rarity found as ordinary loot, by Character level from 1.
+  lootRarityByLevel: ['Uncommon', 'Uncommon', 'Rare', 'Rare', 'Epic'],
+  containerMaxItems: 3,
+  // Enemy level relative to the Character's; only the boss reaches bossLevel.
+  enemyTierOffset: { weak: -1, standard: 0, strong: 1 },
+  enemyPerLevel: { health: 4, damage: 1 },
 } as const;
+
+export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'] as const;
+export type Rarity = (typeof RARITIES)[number];
+// Added to a weapon's damage or an armour's defences.
+export const RARITY_BONUS: Record<Rarity, number> = { Common: 0, Uncommon: 1, Rare: 2, Epic: 3, Legendary: 5 };
+// Legendary items are unique to the Adventure's climax, never ordinary loot.
+export type LootSource = 'loot' | 'bossDrop' | 'mainQuestReward';
+
+export function allowedRarities(level: number, source: LootSource): Rarity[] {
+  if (source !== 'loot') return [...RARITIES];
+  const highest = BALANCE.lootRarityByLevel[Math.min(level, BALANCE.lootRarityByLevel.length) - 1]!;
+  return RARITIES.slice(0, RARITIES.indexOf(highest) + 1);
+}
+
+export const REWARD_TIERS = ['minor', 'moderate', 'major'] as const;
+export type RewardTier = (typeof REWARD_TIERS)[number];
+
+export const ENEMY_TIERS = ['weak', 'standard', 'strong'] as const;
+export type EnemyTier = (typeof ENEMY_TIERS)[number];
+export const ENEMY_BEHAVIOURS = ['aggressive', 'defensive', 'intelligent', 'cowardly', 'support'] as const;
+export type EnemyBehaviour = (typeof ENEMY_BEHAVIOURS)[number];
+
+export interface EnemyType {
+  behaviour: EnemyBehaviour;
+  health: number;
+  damage: number;
+  physicalDefense: number;
+  magicalDefense: number;
+  initiative: number;
+}
+
+// Level-1 stat blocks; the Narrator dresses them as anything from wolves to cultists.
+export const ENEMY_TYPES = {
+  Brute: { behaviour: 'aggressive', health: 12, damage: 4, physicalDefense: 1, magicalDefense: 0, initiative: 0 },
+  Guardian: { behaviour: 'defensive', health: 14, damage: 3, physicalDefense: 3, magicalDefense: 1, initiative: -1 },
+  Schemer: { behaviour: 'intelligent', health: 9, damage: 3, physicalDefense: 1, magicalDefense: 2, initiative: 1 },
+  Skulker: { behaviour: 'cowardly', health: 8, damage: 3, physicalDefense: 0, magicalDefense: 0, initiative: 2 },
+  Mender: { behaviour: 'support', health: 9, damage: 2, physicalDefense: 0, magicalDefense: 3, initiative: 0 },
+} as const satisfies Record<string, EnemyType>;
+export type EnemyTypeName = keyof typeof ENEMY_TYPES;
 
 export const DIFFICULTIES = { Easy: 5, Moderate: 10, Hard: 15 } as const;
 export type Difficulty = keyof typeof DIFFICULTIES;
@@ -87,12 +138,14 @@ export const CONSUMABLE_TYPES = {
 } as const satisfies Record<string, ConsumableType>;
 export type ConsumableTypeName = keyof typeof CONSUMABLE_TYPES;
 
-// The name is the item's own; the type is the Rulebook entry its numbers come from.
+// The name is the item's own; the type and rarity (Common when absent) are what its numbers come from.
 export type Item =
-  | { name: string; kind: 'weapon'; type: WeaponTypeName; quantity: number; equipped?: boolean }
-  | { name: string; kind: 'armor'; type: ArmorTypeName; quantity: number; equipped?: boolean }
+  | { name: string; kind: 'weapon'; type: WeaponTypeName; rarity?: Rarity; quantity: number; equipped?: boolean }
+  | { name: string; kind: 'armor'; type: ArmorTypeName; rarity?: Rarity; quantity: number; equipped?: boolean }
   | { name: string; kind: 'consumable'; type: ConsumableTypeName; quantity: number };
 export type EquipmentSlot = 'weapon' | 'armor';
+
+export const rarityOf = (item: Item): Rarity => (item.kind === 'consumable' ? 'Common' : (item.rarity ?? 'Common'));
 
 export interface Ability {
   name: string;

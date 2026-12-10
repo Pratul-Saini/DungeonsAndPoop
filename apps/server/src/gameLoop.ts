@@ -4,6 +4,7 @@ import {
   apply,
   beginAdventure,
   characterSheet,
+  contentErrors,
   currentLocation,
   isLocked,
   outcomeErrors,
@@ -110,7 +111,11 @@ export async function takePlayerAction(
 
   const first = await narrate(request, narrator, emit, (response) => {
     const announced = announce(response);
-    return [...(announced.ok ? [] : announced.errors), ...travelErrors(adventure.state, response.toolCalls)];
+    return [
+      ...(announced.ok ? [] : announced.errors),
+      ...travelErrors(adventure.state, response.toolCalls),
+      ...contentErrors(adventure.state, response.toolCalls),
+    ];
   });
   if (!first) return notUsedUp();
 
@@ -124,6 +129,8 @@ export async function takePlayerAction(
     const second = await narrate({ ...request, skillCheck: check }, narrator, emit, (r) => [
       ...outcomeErrors(check, r.toolCalls),
       ...travelErrors(adventure.state, r.toolCalls),
+      // With the first response's calls, which are applied before these.
+      ...contentErrors(adventure.state, [...first.toolCalls, ...r.toolCalls], check),
     ]);
     if (!second) {
       const kept = keepFailedRoll(adventure, check, store, emit);

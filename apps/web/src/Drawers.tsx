@@ -244,6 +244,9 @@ function InventoryDrawer({
   return (
     <>
       <p className="small">Equipping, using and discarding happen at once and cost no action.</p>
+      <p>
+        Purse: <Flash value={adventure.character.crowns} /> crowns
+      </p>
       {error && <p className="slip">{error}</p>}
       {GROUPS.map(({ kind, heading }) => {
         const items = inventory.filter((i) => i.kind === kind);
@@ -259,7 +262,10 @@ function InventoryDrawer({
                     <div>
                       <strong>{item.name}</strong> × <Flash value={item.quantity} />
                       {equipped && <span className="tag">equipped</span>}
-                      <div className="small">{item.type}</div>
+                      <div className="small">
+                        {item.kind !== 'consumable' && item.rarity && item.rarity !== 'Common' && `${item.rarity} `}
+                        {item.type}
+                      </div>
                     </div>
                     <div className="item-actions">
                       {item.kind === 'consumable' ? (

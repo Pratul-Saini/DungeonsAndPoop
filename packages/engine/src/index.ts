@@ -1,5 +1,6 @@
 export * from './adventure.ts';
 export * from './character.ts';
+export * from './content.ts';
 export * from './directCommands.ts';
 export * from './drawers.ts';
 export * from './retryLocks.ts';

@@ -129,6 +129,8 @@ export function beginAdventure(character: Character, skeleton: AdventureSkeleton
     mainQuest: skeleton.mainQuest,
     boss: { ...skeleton.boss, level: BALANCE.bossLevel },
     npcs: skeleton.significantNpcs.map((npc) => ({ ...npc, relationship: 'Neutral' })),
+    enemies: [],
+    containers: [],
   };
   return {
     ok: true,

@@ -1,4 +1,4 @@
-import { BALANCE, currentLocation, type AdventureState, type SkillCheck } from '@dap/engine';
+import { allowedRarities, BALANCE, currentLocation, type AdventureState, type SkillCheck } from '@dap/engine';
 import type { GenerationStep, LogEntry } from '../api/schemas.ts';
 import type { GenerationRequest, NarratorRequest, RejectedResponse } from './model.ts';
 
@@ -21,7 +21,11 @@ Skill Checks: routine actions simply happen. When the outcome is genuinely uncer
 
 Travel: when the Character leaves for one of the exits, add one move_to with its id; the engine opens a new Scene there, titled with the place's name unless you add start_scene. An undiscovered exit is a way the Character has not yet taken, so describe it as unknown ground. Never move in the same response as a Skill Check.
 
-A failed Skill Check locks that attribute against that target until the Character's circumstances change. Never request a locked check (listed in the state as retryLocks); a different attribute against the same target, or a different approach, is fine.`;
+A failed Skill Check locks that attribute against that target until the Character's circumstances change. Never request a locked check (listed in the state as retryLocks); a different attribute against the same target, or a different approach, is fine.
+
+New content: when the Character meets someone or something not yet in the state, add a create_entity giving its identity only (name, description, Rulebook type, rarity or tier); the engine sets every number and it persists. When a chest, corpse or cache is first opened, create it as a container with what is inside, at most ${BALANCE.containerMaxItems} items no rarer than the state's lootRarityLimit. A container already in the state has been opened: describe what is left in it, never fill it again. The Character only gains an item through transfer_item from a container here to "character", and never gains crowns or XP except through the engine.
+
+Rewards: after a Skill Check that succeeded at overcoming a real challenge, you may add one propose_reward (${Object.entries(BALANCE.rewardCap).map(([difficulty, tier]) => `up to ${tier} for ${difficulty}`).join(', ')}) with its reason; the engine turns it into XP and crowns.`;
 
 const OUTCOME = `Narrate how the attempt turns out, true to the Degree of Success: an Exceptional Success brings an extra benefit; a Partial Success succeeds at a cost; a Failure does not achieve what was intended; a Severe Failure fails and makes things worse. After a Partial Success or a Severe Failure you must add one propose_consequence (tier minor, moderate or major; kind harm, loss or complication) with its reason; you may add one after a Failure; never after a Success. Do not request another Skill Check, and do not state the numbers, which the Player has already seen.`;
 
@@ -75,6 +79,11 @@ function snapshot(state: AdventureState) {
       return { id, name, discovered };
     }),
     peopleHere: npcs.filter((n) => n.locationId === here.id),
+    enemiesHere: state.world.enemies
+      .filter((e) => e.locationId === here.id)
+      .map(({ id, name, description, type, level }) => ({ id, name, description, type, level })),
+    containersHere: state.world.containers.filter((c) => c.locationId === here.id).map(({ id, name, items }) => ({ id, name, items })),
+    lootRarityLimit: allowedRarities(state.character.level, 'loot').at(-1),
     mainQuest,
     character: state.character,
     retryLocks: state.retryLocks.map(({ targetId, attribute }) => ({ targetId, attribute })),

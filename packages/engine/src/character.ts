@@ -5,6 +5,8 @@ import {
   BALANCE,
   CLASSES,
   POINT_BUY,
+  RARITY_BONUS,
+  rarityOf,
   RESOURCE_ATTRIBUTE,
   UNARMED,
   UNARMORED,
@@ -39,6 +41,7 @@ export interface Character {
   class: ClassName;
   level: number;
   xp: number;
+  crowns: number;
   attributes: Attributes;
   health: number;
   resource: Resource;
@@ -77,6 +80,7 @@ export function createCharacter(creation: CharacterCreation): CreateCharacterRes
     class: creation.class,
     level: 1,
     xp: 0,
+    crowns: BALANCE.startingCrowns,
     attributes: { ...creation.attributes },
     health: 0,
     resource: rules.resource,
@@ -94,6 +98,8 @@ export function characterSheet(character: Character): CharacterSheet {
   const armorItem = equippedIn(character, 'armor');
   const weapon = weaponItem?.kind === 'weapon' ? WEAPON_TYPES[weaponItem.type] : UNARMED;
   const armor = armorItem?.kind === 'armor' ? ARMOR_TYPES[armorItem.type] : UNARMORED;
+  const weaponBonus = weaponItem?.kind === 'weapon' ? RARITY_BONUS[rarityOf(weaponItem)] : 0;
+  const armorBonus = armorItem?.kind === 'armor' ? RARITY_BONUS[rarityOf(armorItem)] : 0;
   return {
     health: character.health,
     maxHealth: maxHealth(character),
@@ -102,9 +108,9 @@ export function characterSheet(character: Character): CharacterSheet {
     modifiers: Object.fromEntries(ATTRIBUTES.map((a) => [a, attributeModifier(attributes[a])])) as Record<Attribute, number>,
     xp: character.xp,
     xpToNextLevel: BALANCE.xpCurve[character.level],
-    attackDamage: Math.max(1, weapon.baseDamage + attributeModifier(attributes[weapon.scaling])),
-    physicalDefense: Math.max(0, armor.physicalDefense + attributeModifier(attributes.Constitution)),
-    magicalDefense: Math.max(0, armor.magicalDefense + attributeModifier(attributes.Wisdom)),
+    attackDamage: Math.max(1, weapon.baseDamage + weaponBonus + attributeModifier(attributes[weapon.scaling])),
+    physicalDefense: Math.max(0, armor.physicalDefense + armorBonus + attributeModifier(attributes.Constitution)),
+    magicalDefense: Math.max(0, armor.magicalDefense + armorBonus + attributeModifier(attributes.Wisdom)),
     initiative: attributeModifier(attributes.Dexterity) + weapon.initiative + armor.initiative,
     equipped: {
       ...(weaponItem && { weapon: weaponItem.name }),

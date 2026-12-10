@@ -11,7 +11,7 @@ const CONTENTS: Record<Drawer, (state: AdventureState) => unknown> = {
     const { inventory: _, ...rest } = character;
     return [rest, characterSheet(character)];
   },
-  inventory: ({ character }) => character.inventory,
+  inventory: ({ character }) => [character.inventory, character.crowns],
   map: (state) => [discoveredMap(state), state.chronicle],
 };
 

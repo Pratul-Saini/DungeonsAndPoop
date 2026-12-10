@@ -55,12 +55,12 @@ const refuse = (error: string): DirectCommandResult => ({ ok: false, error });
 
 const withInventory = (character: Character, inventory: Item[]): Character => ({ ...character, inventory });
 
-function unequipped(item: Item): Item {
+export function unequipped(item: Item): Item {
   if (item.kind === 'consumable') return item;
   const { equipped: _, ...rest } = item;
   return rest;
 }
 
-function useOne(inventory: Item[], item: Item): Item[] {
+export function useOne(inventory: Item[], item: Item): Item[] {
   return inventory.flatMap((i) => (i !== item ? [i] : i.quantity > 1 ? [{ ...i, quantity: i.quantity - 1 }] : []));
 }

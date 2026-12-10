@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import {
+  ARMOR_TYPES,
   CONSEQUENCE_KINDS,
   CONSEQUENCE_TIERS,
+  CONSUMABLE_TYPES,
+  ENEMY_TIERS,
+  ENEMY_TYPES,
+  RARITIES,
+  REWARD_TIERS,
+  WEAPON_TYPES,
   type ActionSource,
   type AdventureSkeleton,
   type AdventureState,
@@ -13,6 +20,7 @@ import {
   attributeSchema,
   difficultySchema,
   suggestedActionSchema,
+  typeOf,
   type GenerationStep,
   type LogEntry,
 } from '../api/schemas.ts';
@@ -49,6 +57,48 @@ export interface NarratorModel {
   generate(request: GenerationRequest): Promise<unknown>;
 }
 
+const id = z.string().min(1).max(40);
+
+// Strict, so a Narrator that writes a number is told to drop it rather than having it quietly ignored (ADR-0002).
+const itemIdentitySchema = z.discriminatedUnion('kind', [
+  z.strictObject({ name: z.string().min(1).max(60), kind: z.literal('weapon'), type: typeOf(WEAPON_TYPES), rarity: z.enum(RARITIES) }),
+  z.strictObject({ name: z.string().min(1).max(60), kind: z.literal('armor'), type: typeOf(ARMOR_TYPES), rarity: z.enum(RARITIES) }),
+  z.strictObject({ name: z.string().min(1).max(60), kind: z.literal('consumable'), type: typeOf(CONSUMABLE_TYPES) }),
+]);
+
+const entityIdentitySchema = z.discriminatedUnion('kind', [
+  z
+    .strictObject({
+      kind: z.literal('npc'),
+      id,
+      name: z.string().min(1).max(60),
+      description: z.string().max(300),
+      role: z.string().max(60),
+      personality: z.string().max(200),
+      motivations: z.string().max(200),
+      knowledge: z.string().max(300),
+    })
+    .describe('Someone met here for the first time, such as a tavern patron who could give a side quest.'),
+  z
+    .strictObject({
+      kind: z.literal('enemy'),
+      id,
+      name: z.string().min(1).max(60),
+      description: z.string().max(300),
+      type: typeOf(ENEMY_TYPES).describe('Brute aggressive, Guardian defensive, Schemer intelligent, Skulker cowardly, Mender support.'),
+      tier: z.enum(ENEMY_TIERS).describe('How dangerous it is for the Character: weak, standard or strong.'),
+    })
+    .describe('A hostile creature or person met here.'),
+  z
+    .strictObject({
+      kind: z.literal('container'),
+      id,
+      name: z.string().min(1).max(60),
+      contents: z.array(itemIdentitySchema).describe('What is inside; may be empty.'),
+    })
+    .describe('A chest, corpse, cache or the like, created as it is first opened.'),
+]);
+
 export const toolCallSchema = z.discriminatedUnion('tool', [
   z
     .object({ tool: z.literal('start_scene'), title: z.string().min(1).max(80) })
@@ -74,6 +124,20 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
       reason: z.string().min(1).max(120),
     })
     .describe('The cost of a Skill Check that fell short. Required after a Partial Success or Severe Failure.'),
+  z
+    .object({ tool: z.literal('create_entity'), entity: entityIdentitySchema })
+    .describe('Bring something new into the world as it is encountered. Identity only: the engine sets every number.'),
+  z
+    .object({
+      tool: z.literal('transfer_item'),
+      item: z.string().min(1).describe('The item’s name.'),
+      from: id.describe('"character" or the id of a container here.'),
+      to: id.describe('"character" or the id of a container here.'),
+    })
+    .describe('The Character takes an item from a container here, or leaves one in it.'),
+  z
+    .object({ tool: z.literal('propose_reward'), tier: z.enum(REWARD_TIERS), reason: z.string().min(1).max(120) })
+    .describe('Reward for a challenge overcome by a successful Skill Check in this action; the engine sets the XP and crowns.'),
 ]);
 
 // narration comes first so a streaming adapter can emit it before the rest of the JSON arrives.

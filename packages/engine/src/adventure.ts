@@ -1,6 +1,15 @@
 import type { Character } from './character.ts';
+import { applyContent, contentErrors, type Container, type Enemy, type EntityIdentity } from './content.ts';
 import { markChangedDrawers, type Drawer } from './drawers.ts';
-import { BALANCE, type Attribute, type ConsequenceKind, type ConsequenceTier, type Difficulty, type Relationship } from './rulebook.ts';
+import {
+  BALANCE,
+  type Attribute,
+  type ConsequenceKind,
+  type ConsequenceTier,
+  type Difficulty,
+  type Relationship,
+  type RewardTier,
+} from './rulebook.ts';
 import type { Boss, MainQuest, SignificantNpc, SkeletonLocation } from './skeleton.ts';
 import { settleRetryLocks, type RetryLock } from './retryLocks.ts';
 import type { RolledSkillCheck } from './skillCheck.ts';
@@ -42,7 +51,11 @@ export type NarratorToolCall =
       situationalModifier: number;
       reason: string;
     }
-  | { tool: 'propose_consequence'; tier: ConsequenceTier; kind: ConsequenceKind; reason: string };
+  | { tool: 'propose_consequence'; tier: ConsequenceTier; kind: ConsequenceKind; reason: string }
+  | { tool: 'create_entity'; entity: EntityIdentity }
+  // Between the Character ("character") and a container at the current location.
+  | { tool: 'transfer_item'; item: string; from: string; to: string }
+  | { tool: 'propose_reward'; tier: RewardTier; reason: string };
 
 export interface Location extends Omit<SkeletonLocation, 'connections'> {
   connections: string[];
@@ -59,6 +72,9 @@ export interface World {
   mainQuest: MainQuest;
   boss: Boss & { level: number };
   npcs: Npc[];
+  // Created during play and kept, so the world does not shift under the Character.
+  enemies: Enemy[];
+  containers: Container[];
 }
 
 export interface AdventureState {
@@ -115,6 +131,9 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
         return { state, events: [acted, { type: 'narrated', text: command.narration, refusal: true }] };
       }
       const { skillCheck } = command;
+      // The game loop sends invalid content back to the Narrator, so reaching here with any is a bug.
+      const [error] = contentErrors(state, [...(skillCheck?.leadInToolCalls ?? []), ...(command.toolCalls ?? [])], skillCheck?.check);
+      if (error) throw new Error(error);
       const leadIn = applyToolCalls({ ...state, suggestedActions: command.suggestedActions }, skillCheck?.leadInToolCalls);
       const checked = skillCheck ? chronicleCheck(leadIn.state, skillCheck.check) : leadIn.state;
       const outcome = applyToolCalls(checked, command.toolCalls);
@@ -204,6 +223,10 @@ function applyToolCall(state: AdventureState, call: NarratorToolCall): Applied {
     }
     case 'request_skill_check':
       return { state, events: [], changes: [] };
+    case 'create_entity':
+    case 'transfer_item':
+    case 'propose_reward':
+      return { ...applyContent(state, call), events: [] };
     case 'propose_consequence': {
       const note = `A ${call.tier} ${call.kind}: ${call.reason}`;
       const noted = addToChronicle(state, `${note}.`);
@@ -215,7 +238,7 @@ function applyToolCall(state: AdventureState, call: NarratorToolCall): Applied {
   }
 }
 
-function addToChronicle(state: AdventureState, entry: string): AdventureState {
+export function addToChronicle(state: AdventureState, entry: string): AdventureState {
   return { ...state, chronicle: [...state.chronicle, entry] };
 }
 
@@ -229,6 +252,7 @@ function describeChanges(before: Character, after: Character): string[] {
     ['Health', before.health, after.health],
     [after.resource, before.resourcePoints, after.resourcePoints],
     ['XP', before.xp, after.xp],
+    ['Crowns', before.crowns, after.crowns],
   ];
   return numbers.filter(([, was, now]) => was !== now).map(([label, was, now]) => `${label} ${was} → ${now}`);
 }
