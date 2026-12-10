@@ -1,4 +1,4 @@
-import { currentLocation } from '@dap/engine';
+import { currentLocation, inCombat } from '@dap/engine';
 import { GeminiNarrator } from './gemini.ts';
 import type { NarratorModel } from './model.ts';
 import { ScriptedNarrator } from './scripted.ts';
@@ -32,7 +32,7 @@ function echoNarrator(): NarratorModel {
   ];
   return new ScriptedNarrator(
     ({ adventure, playerAction, skillCheck, combatRound }) => {
-      if (combatRound) {
+      if (combatRound && !skillCheck) {
         const ended = combatRound.outcome ? ' The Combat is over.' : '';
         return { narration: `Round ${combatRound.round}: ${combatRound.results.join(' ')}${ended}`, suggestedActions, toolCalls: [] };
       }
@@ -49,8 +49,9 @@ function echoNarrator(): NarratorModel {
       }
       if (skillCheck) {
         const fellShort = skillCheck.degree === 'Partial Success' || skillCheck.degree === 'Severe Failure';
+        const round = combatRound ? ` Round ${combatRound.round}: ${combatRound.results.join(' ')}` : '';
         return {
-          narration: `It ends in ${skillCheck.degree.toLowerCase()}. The marsh takes note.`,
+          narration: `It ends in ${skillCheck.degree.toLowerCase()}. The marsh takes note.${round}`,
           suggestedActions,
           toolCalls: fellShort ? [{ tool: 'propose_consequence', tier: 'minor', kind: 'harm', reason: 'A splinter of rotten oak' }] : [],
         };
@@ -60,6 +61,15 @@ function echoNarrator(): NarratorModel {
         // Varies the path taken, so repeated travel wanders rather than going back and forth.
         const locationId = exits[adventure.chronicle.length % exits.length]!;
         return { narration: 'You follow the path through the reeds.', suggestedActions, toolCalls: [{ tool: 'move_to', locationId }] };
+      }
+      const foe = inCombat(adventure) && adventure.combat!.enemies.find((e) => e.state === 'active');
+      if (foe && playerAction.source === 'custom') {
+        return {
+          narration: `You try it: “${playerAction.text}”.`,
+          suggestedActions,
+          classification: 'uncertain',
+          toolCalls: [{ tool: 'request_skill_check', targetId: foe.id, attribute: 'Dexterity', difficulty: 'Moderate', situationalModifier: 0, reason: 'A gambit mid-Combat' }],
+        };
       }
       const check = playerAction.check;
       return {

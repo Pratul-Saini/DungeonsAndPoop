@@ -35,20 +35,24 @@ function changeInventory(character: Character, item: Item, type: DirectCommand['
         character,
         character.inventory.map((i) => (i === item ? unequipped(i) : i)),
       );
-    case 'consume': {
-      if (item.kind !== 'consumable') return `${item.name} cannot be consumed.`;
-      const restores = CONSUMABLE_TYPES[item.type];
-      const sheet = characterSheet(character);
-      const health = Math.min(sheet.maxHealth, sheet.health + restores.health);
-      const resourcePoints = Math.min(sheet.maxResourcePoints, sheet.resourcePoints + restores.resource);
-      if (health === sheet.health && resourcePoints === sheet.resourcePoints) {
-        return `${item.name} would do nothing for ${character.name} now.`;
-      }
-      return { ...withInventory(character, useOne(character.inventory, item)), health, resourcePoints };
-    }
+    case 'consume':
+      return consume(character, item);
     case 'discard':
       return withInventory(character, useOne(character.inventory, item));
   }
+}
+
+// Shared with Combat, where using a consumable takes the Character's turn.
+export function consume(character: Character, item: Item): Character | string {
+  if (item.kind !== 'consumable') return `${item.name} cannot be consumed.`;
+  const restores = CONSUMABLE_TYPES[item.type];
+  const sheet = characterSheet(character);
+  const health = Math.min(sheet.maxHealth, sheet.health + restores.health);
+  const resourcePoints = Math.min(sheet.maxResourcePoints, sheet.resourcePoints + restores.resource);
+  if (health === sheet.health && resourcePoints === sheet.resourcePoints) {
+    return `${item.name} would do nothing for ${character.name} now.`;
+  }
+  return { ...withInventory(character, useOne(character.inventory, item)), health, resourcePoints };
 }
 
 const refuse = (error: string): DirectCommandResult => ({ ok: false, error });

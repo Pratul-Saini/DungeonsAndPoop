@@ -6,6 +6,12 @@ import { LIBRARY_HREF } from './routes.ts';
 
 type Choice = Extract<PlayerActionRequest, { kind: 'combat' }>['choice'];
 type Enemy = CombatView['enemies'][number];
+type StatusEffect = Enemy['statusEffects'][number];
+// An action waiting on the Player to name its target.
+interface Pending {
+  label: string;
+  choose: (enemy: Enemy) => [Choice, string];
+}
 
 interface Props {
   adventure: AdventureView;
@@ -15,20 +21,27 @@ interface Props {
   live: ReactNode;
   error: string | null;
   onChoose: (choice: Choice, text: string) => void;
+  // A custom action takes the turn through a Skill Check.
+  onCustom: (text: string) => void;
   onLeave: () => void;
 }
 
 // Combat replaces the reading page with a two-page spread: the field on the left, the account of it on the right.
-export function CombatSpread({ adventure, combat, busy, live, error, onChoose, onLeave }: Props) {
-  const [targeting, setTargeting] = useState(false);
+export function CombatSpread({ adventure, combat, busy, live, error, onChoose, onCustom, onLeave }: Props) {
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [custom, setCustom] = useState('');
+  const targeting = !!pending;
   const { sheet, character } = adventure;
   const standing = combat.enemies.filter((e) => e.state === 'active');
   const start = adventure.log.findLastIndex((e) => e.kind === 'combatStarted');
 
   const strike = (enemy: Enemy) => {
-    setTargeting(false);
-    onChoose({ type: 'attack', targetId: enemy.id }, `Attack ${enemy.name}`);
+    if (!pending) return;
+    setPending(null);
+    onChoose(...pending.choose(enemy));
   };
+  const toggle = (next: Pending) => setPending((p) => (p?.label === next.label ? null : next));
+  const attack: Pending = { label: 'Attack', choose: (e) => [{ type: 'attack', targetId: e.id }, `Attack ${e.name}`] };
 
   return (
     <div className="spread">
@@ -38,7 +51,7 @@ export function CombatSpread({ adventure, combat, busy, live, error, onChoose, o
           <span className="round-no">Round {combat.round + (combat.outcome ? 0 : 1)}</span>
         </div>
         <h2 className="leaf-title">The Enemies</h2>
-        {targeting && <p className="targeting">☞ Choose a target, or pick Attack again to cancel.</p>}
+        {pending && <p className="targeting">☞ Choose a target for {pending.label}, or pick it again to cancel.</p>}
         <ul className="enemies">
           {combat.enemies.map((enemy) => (
             <EnemyCard key={enemy.id} enemy={enemy} targetable={targeting && enemy.state === 'active'} onTarget={() => strike(enemy)} />
@@ -58,6 +71,7 @@ export function CombatSpread({ adventure, combat, busy, live, error, onChoose, o
           <div className="small">
             Strikes for {sheet.attackDamage} · physical defence {sheet.physicalDefense}
           </div>
+          <Effects effects={character.statusEffects} />
         </div>
 
         {combat.turnOrder.length > 0 && (
@@ -93,7 +107,7 @@ export function CombatSpread({ adventure, combat, busy, live, error, onChoose, o
           <div className={`picker ${busy ? 'is-busy' : ''}`}>
             <div className="choices-head">Your turn: choose an action</div>
             <div className="acts">
-              <button className={`act ${targeting ? 'is-pending' : ''}`} disabled={busy} onClick={() => setTargeting((t) => !t)}>
+              <button className={`act ${pending?.label === attack.label ? 'is-pending' : ''}`} disabled={busy} onClick={() => toggle(attack)}>
                 <span className="act-label">
                   Attack <span className="act-tgt">☞</span>
                 </span>
@@ -103,8 +117,49 @@ export function CombatSpread({ adventure, combat, busy, live, error, onChoose, o
                 <span className="act-label">Defend</span>
                 <span className="act-desc">Brace yourself: take half damage this Round.</span>
               </button>
+              {combat.abilities.map((ability) => {
+                const cost = `${ability.cost} ${character.resource}`;
+                const use = () => {
+                  if (ability.target === 'enemy') {
+                    toggle({ label: ability.name, choose: (e) => [{ type: 'ability', ability: ability.name, targetId: e.id }, `${ability.name} ${e.name}`] });
+                  } else onChoose({ type: 'ability', ability: ability.name }, ability.name);
+                };
+                return (
+                  <button
+                    key={ability.name}
+                    className={`act ${pending?.label === ability.name ? 'is-pending' : ''}`}
+                    disabled={busy || !ability.affordable}
+                    title={ability.affordable ? undefined : `Needs ${cost}; you have ${sheet.resourcePoints}`}
+                    onClick={use}
+                  >
+                    <span className="act-label">
+                      {ability.name} {ability.target === 'enemy' && <span className="act-tgt">☞</span>}
+                      <span className="act-cost">{cost}</span>
+                    </span>
+                    <span className="act-desc">{ability.description}</span>
+                  </button>
+                );
+              })}
+              {combat.consumables.map((item) => (
+                <button
+                  key={item.name}
+                  className="act"
+                  disabled={busy || !item.usable}
+                  title={item.usable ? undefined : 'It would do nothing for you now'}
+                  onClick={() => onChoose({ type: 'consumable', item: item.name }, `Use ${item.name}`)}
+                >
+                  <span className="act-label">
+                    {item.name} <span className="act-cost">×{item.quantity}</span>
+                  </span>
+                  <span className="act-desc">Use it, and your turn with it.</span>
+                </button>
+              ))}
+              <button className="act" disabled={busy} onClick={() => onChoose({ type: 'flee' }, 'Flee')}>
+                <span className="act-label">Flee</span>
+                <span className="act-desc">A Dexterity Skill Check, {combat.fleeDifficulty}. Fail and the Enemies still act.</span>
+              </button>
             </div>
-            {targeting && (
+            {pending && (
               <div className="target-row">
                 Target:
                 {standing.map((enemy) => (
@@ -112,11 +167,31 @@ export function CombatSpread({ adventure, combat, busy, live, error, onChoose, o
                     {enemy.name} ({enemy.health})
                   </button>
                 ))}
-                <button className="link-button" onClick={() => setTargeting(false)}>
+                <button className="link-button" onClick={() => setPending(null)}>
                   cancel
                 </button>
               </div>
             )}
+            <form
+              className="write"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!custom.trim()) return;
+                onCustom(custom.trim());
+                setCustom('');
+              }}
+            >
+              <input
+                value={custom}
+                onChange={(e) => setCustom(e.target.value)}
+                placeholder="Or try something of your own (a Skill Check, which takes your turn)…"
+                disabled={busy}
+                maxLength={500}
+              />
+              <button type="submit" disabled={busy || !custom.trim()}>
+                Try it
+              </button>
+            </form>
             {error && <p className="slip">{error}</p>}
           </div>
         )}
@@ -151,8 +226,22 @@ function EnemyCard({ enemy, targetable, onTarget }: { enemy: Enemy; targetable: 
           </span>
         </div>
       )}
-      {targetable && <div className="enemy-pick">☞ Strike this one</div>}
+      {!down && <Effects effects={enemy.statusEffects} />}
+      {targetable && <div className="enemy-pick">☞ Choose this one</div>}
     </li>
+  );
+}
+
+function Effects({ effects }: { effects: StatusEffect[] }) {
+  if (!effects.length) return null;
+  return (
+    <div className="effects">
+      {effects.map((e) => (
+        <span key={e.name} className="effect">
+          {e.name} · {e.name === 'Stunned' ? 'next turn' : `${e.roundsLeft} Round${e.roundsLeft === 1 ? '' : 's'}`}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -165,6 +254,17 @@ function Outcome({ combat, onLeave }: { combat: CombatView; onLeave: () => void 
         <a className="btn" href={LIBRARY_HREF}>
           Return to the Library
         </a>
+      </div>
+    );
+  }
+  if (combat.outcome === 'escape') {
+    return (
+      <div className="outcome is-victory">
+        <div className="outcome-title">Escape</div>
+        <p>You got away, with nothing gained. Those you fled are still out there.</p>
+        <button className="btn is-primary" onClick={onLeave}>
+          Turn back to the Adventure →
+        </button>
       </div>
     );
   }

@@ -42,6 +42,8 @@ export const BALANCE = {
     // Paid per level of each defeated Enemy.
     xpPerEnemyLevel: 20,
     crownsPerEnemyLevel: 4,
+    // Damage multiplier of a custom Combat action, by its Skill Check's degree; missing degrees deal none.
+    customAction: { 'Exceptional Success': 2, Success: 1.5, 'Partial Success': 1 },
   },
 } as const;
 
@@ -75,15 +77,17 @@ export interface EnemyType {
   dexterity: number;
   // What a defeated one leaves behind, if anything.
   drop: ConsumableTypeName | null;
+  // Put on the Character by each of its hits that lands.
+  inflicts: StatusEffectName | null;
 }
 
 // Level-1 stat blocks; the Narrator dresses them as anything from wolves to cultists.
 export const ENEMY_TYPES = {
-  Brute: { behaviour: 'aggressive', health: 12, damage: 6, physicalDefense: 1, magicalDefense: 0, dexterity: 5, drop: 'Healing Potion' },
-  Guardian: { behaviour: 'defensive', health: 14, damage: 5, physicalDefense: 3, magicalDefense: 1, dexterity: 4, drop: null },
-  Schemer: { behaviour: 'intelligent', health: 9, damage: 5, physicalDefense: 1, magicalDefense: 2, dexterity: 6, drop: 'Restorative Tonic' },
-  Skulker: { behaviour: 'cowardly', health: 8, damage: 4, physicalDefense: 0, magicalDefense: 0, dexterity: 7, drop: null },
-  Mender: { behaviour: 'support', health: 9, damage: 3, physicalDefense: 0, magicalDefense: 3, dexterity: 5, drop: 'Elixir' },
+  Brute: { behaviour: 'aggressive', health: 12, damage: 6, physicalDefense: 1, magicalDefense: 0, dexterity: 5, drop: 'Healing Potion', inflicts: null },
+  Guardian: { behaviour: 'defensive', health: 14, damage: 5, physicalDefense: 3, magicalDefense: 1, dexterity: 4, drop: null, inflicts: null },
+  Schemer: { behaviour: 'intelligent', health: 9, damage: 5, physicalDefense: 1, magicalDefense: 2, dexterity: 6, drop: 'Restorative Tonic', inflicts: 'Weakened' },
+  Skulker: { behaviour: 'cowardly', health: 8, damage: 4, physicalDefense: 0, magicalDefense: 0, dexterity: 7, drop: null, inflicts: 'Poisoned' },
+  Mender: { behaviour: 'support', health: 9, damage: 3, physicalDefense: 0, magicalDefense: 3, dexterity: 5, drop: 'Elixir', inflicts: null },
 } as const satisfies Record<string, EnemyType>;
 export type EnemyTypeName = keyof typeof ENEMY_TYPES;
 
@@ -161,11 +165,102 @@ export type EquipmentSlot = 'weapon' | 'armor';
 
 export const rarityOf = (item: Item): Rarity => (item.kind === 'consumable' ? 'Common' : (item.rarity ?? 'Common'));
 
+export interface StatusEffectType {
+  // Health lost each Round, a multiplier on damage, or initiative lost, as the effect's kind says.
+  strength: number;
+  // Rounds it lasts, counting the one it began in. Stunned instead ends with the turn it costs.
+  rounds: number;
+  description: string;
+}
+
+export const STATUS_EFFECTS = {
+  Poisoned: { strength: 2, rounds: 3, description: 'Loses health at the end of each Round.' },
+  Bleeding: { strength: 2, rounds: 2, description: 'Loses health at the end of each Round.' },
+  Burning: { strength: 3, rounds: 2, description: 'Loses health at the end of each Round.' },
+  Stunned: { strength: 1, rounds: 1, description: 'Loses their next turn.' },
+  Weakened: { strength: 0.75, rounds: 2, description: 'Deals reduced damage.' },
+  Slowed: { strength: 3, rounds: 3, description: 'Acts later in the turn order.' },
+  Protected: { strength: 0.5, rounds: 1, description: 'Takes reduced damage.' },
+} as const satisfies Record<string, StatusEffectType>;
+export type StatusEffectName = keyof typeof STATUS_EFFECTS;
+export const DAMAGE_OVER_TIME: StatusEffectName[] = ['Poisoned', 'Bleeding', 'Burning'];
+
+export const ABILITY_TARGETS = ['enemy', 'allEnemies', 'self'] as const;
+export type AbilityTarget = (typeof ABILITY_TARGETS)[number];
+
 export interface Ability {
   name: string;
   description: string;
   cost: number;
 }
+
+export interface AbilityRules extends Ability {
+  target: AbilityTarget;
+  damage?: {
+    modifier: number;
+    defence: 'physical' | 'magical';
+    // Replaces the modifier against an Enemy that is badly hurt or under a status effect.
+    vulnerableModifier?: number;
+  };
+  // Put on each Enemy hit, or on the Character for a self ability, at the Rulebook's strength unless given.
+  effect?: { name: StatusEffectName; strength?: number; rounds?: number };
+}
+
+export const ABILITIES = {
+  'Power Strike': {
+    name: 'Power Strike',
+    description: 'A heavy blow that deals increased damage and stuns.',
+    cost: 3,
+    target: 'enemy',
+    damage: { modifier: 1.5, defence: 'physical' },
+    effect: { name: 'Stunned' },
+  },
+  Guard: {
+    name: 'Guard',
+    description: 'Brace to halve incoming damage for this Round and the next.',
+    cost: 2,
+    target: 'self',
+    effect: { name: 'Protected', rounds: 2 },
+  },
+  Backstab: {
+    name: 'Backstab',
+    description: 'Bonus damage against a vulnerable Enemy, leaving it bleeding.',
+    cost: 3,
+    target: 'enemy',
+    damage: { modifier: 1.25, defence: 'physical', vulnerableModifier: 2 },
+    effect: { name: 'Bleeding' },
+  },
+  Evasion: {
+    name: 'Evasion',
+    description: 'Avoid every attack aimed at you this Round.',
+    cost: 2,
+    target: 'self',
+    effect: { name: 'Protected', strength: 0 },
+  },
+  Fireball: {
+    name: 'Fireball',
+    description: 'Fire that damages and burns every Enemy.',
+    cost: 4,
+    target: 'allEnemies',
+    damage: { modifier: 1, defence: 'magical' },
+    effect: { name: 'Burning' },
+  },
+  'Ice Bolt': {
+    name: 'Ice Bolt',
+    description: 'Damages one Enemy and slows it.',
+    cost: 3,
+    target: 'enemy',
+    damage: { modifier: 1.5, defence: 'magical' },
+    effect: { name: 'Slowed' },
+  },
+} as const satisfies Record<string, AbilityRules>;
+export type AbilityName = keyof typeof ABILITIES;
+
+// Looked up by name, so a Character saved before the rules changed still plays by the current ones.
+export const abilityRules = (name: string): AbilityRules | undefined =>
+  Object.hasOwn(ABILITIES, name) ? ABILITIES[name as AbilityName] : undefined;
+
+const ability = ({ name, description, cost }: AbilityRules): Ability => ({ name, description, cost });
 
 export interface CharacterClass {
   resource: Resource;
@@ -193,10 +288,7 @@ export const CLASSES: Record<ClassName, CharacterClass> = {
       healingPotions,
     ],
     recommendedSpread: { Strength: 8, Dexterity: 5, Constitution: 7, Intelligence: 3, Wisdom: 5, Charisma: 5 },
-    abilities: [
-      { name: 'Power Strike', description: 'A heavy blow that deals increased damage.', cost: 3 },
-      { name: 'Guard', description: 'Brace to reduce incoming damage for a Round.', cost: 2 },
-    ],
+    abilities: [ability(ABILITIES['Power Strike']), ability(ABILITIES.Guard)],
   },
   Rogue: {
     resource: 'Stamina',
@@ -207,10 +299,7 @@ export const CLASSES: Record<ClassName, CharacterClass> = {
       healingPotions,
     ],
     recommendedSpread: { Strength: 4, Dexterity: 8, Constitution: 5, Intelligence: 5, Wisdom: 4, Charisma: 7 },
-    abilities: [
-      { name: 'Backstab', description: 'Bonus damage against a vulnerable Enemy.', cost: 3 },
-      { name: 'Evasion', description: 'Avoid the next attack aimed at you.', cost: 2 },
-    ],
+    abilities: [ability(ABILITIES.Backstab), ability(ABILITIES.Evasion)],
   },
   Mage: {
     resource: 'Mana',
@@ -221,9 +310,6 @@ export const CLASSES: Record<ClassName, CharacterClass> = {
       healingPotions,
     ],
     recommendedSpread: { Strength: 3, Dexterity: 5, Constitution: 5, Intelligence: 8, Wisdom: 7, Charisma: 5 },
-    abilities: [
-      { name: 'Fireball', description: 'Fire that damages every Enemy.', cost: 4 },
-      { name: 'Ice Bolt', description: 'Damages one Enemy and slows it.', cost: 3 },
-    ],
+    abilities: [ability(ABILITIES.Fireball), ability(ABILITIES['Ice Bolt'])],
   },
 };

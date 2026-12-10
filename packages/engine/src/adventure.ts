@@ -15,7 +15,18 @@ import { settleRetryLocks, type RetryLock } from './retryLocks.ts';
 import type { RolledSkillCheck } from './skillCheck.ts';
 import { travelErrors } from './travel.ts';
 import { applyNpcCall, meetPresentNpcs } from './npcs.ts';
-import { combatChoiceErrors, describeCombatChoice, resolveRound, startCombat, type Combat, type CombatChoice } from './combat.ts';
+import {
+  combatChoiceErrors,
+  customCombatActionErrors,
+  describeCombatChoice,
+  inCombat,
+  resolveRound,
+  startCombat,
+  type CharacterAction,
+  type Combat,
+  type CombatChoice,
+  type ResolvedRound,
+} from './combat.ts';
 
 export type ActionSource = 'suggested' | 'custom' | 'combat';
 
@@ -121,6 +132,8 @@ export type Command =
   | {
       type: 'resolveCombatRound';
       choice: CombatChoice;
+      // Rolled by the game loop when the choice is to flee.
+      fleeCheck?: RolledSkillCheck;
       narration: string;
       suggestedActions: SuggestedAction[];
     }
@@ -158,6 +171,10 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
         return { state, events: [acted, { type: 'narrated', text: command.narration, refusal: true }] };
       }
       const { skillCheck } = command;
+      if (inCombat(state)) {
+        if (!skillCheck) throw new Error('A custom Combat action needs a rolled Skill Check.');
+        return customCombatAction(state, { ...command, skillCheck });
+      }
       // The game loop sends invalid content back to the Narrator, so reaching here with any is a bug.
       const [error] = contentErrors(state, [...(skillCheck?.leadInToolCalls ?? []), ...(command.toolCalls ?? [])], skillCheck?.check);
       if (error) throw new Error(error);
@@ -185,20 +202,20 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
     }
     case 'resolveCombatRound': {
       // The game loop refuses an invalid choice before calling the Narrator, so reaching here with one is a bug.
-      const [error] = combatChoiceErrors(state, command.choice);
+      const { choice, fleeCheck } = command;
+      const [error] = combatChoiceErrors(state, choice);
       if (error) throw new Error(error);
-      const resolved = resolveRound(state, command.choice);
-      const rewards = resolved.state.combat?.rewards ?? [];
+      if (choice.type === 'flee' && !fleeCheck) throw new Error('Fleeing needs a rolled Skill Check.');
+      const action: CharacterAction = choice.type === 'flee' ? { type: 'flee', check: fleeCheck! } : choice;
+      const resolved = resolveRound(state, action);
       const next = settleRetryLocks({ ...resolved.state, suggestedActions: command.suggestedActions });
       return {
         state: markChangedDrawers(state, next),
         events: [
-          { type: 'playerActed', text: describeCombatChoice(state, command.choice), source: 'combat' },
+          { type: 'playerActed', text: describeCombatChoice(state, choice), source: 'combat' },
+          ...(fleeCheck ? [{ type: 'skillChecked' as const, check: fleeCheck }] : []),
           { type: 'narrated', text: command.narration },
-          { type: 'roundResolved', round: resolved.round, results: resolved.results },
-          ...(rewards.length ? [{ type: 'stateChanged' as const, changes: rewards }] : []),
-          // Ending a Combat opens a Scene; a Defeat ends the Adventure instead.
-          ...(resolved.outcome === 'victory' ? [{ type: 'sceneStarted' as const, title: `After the Combat at ${currentLocation(state).name}` }] : []),
+          ...roundEvents(state, resolved),
         ],
       };
     }
@@ -219,6 +236,43 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
       };
     }
   }
+}
+
+// The Skill Check is the Character's turn; the Narrator's second call has already described the whole Round.
+function customCombatAction(
+  state: AdventureState,
+  command: Extract<Command, { type: 'resolvePlayerAction' }> & { skillCheck: NonNullable<Extract<Command, { type: 'resolvePlayerAction' }>['skillCheck']> },
+): ApplyResult {
+  const { skillCheck, action } = command;
+  const [error] = customCombatActionErrors(state, command.classification, [...(skillCheck.leadInToolCalls ?? []), ...(command.toolCalls ?? [])]);
+  if (error) throw new Error(error);
+  const resolved = resolveRound(chronicleCheck(state, skillCheck.check), { type: 'custom', check: skillCheck.check });
+  // A consequence lands after the Round, and never on a Character it has already felled.
+  const outcome = resolved.outcome === 'defeat' ? { state: resolved.state, events: [], changes: [] } : applyToolCalls(resolved.state, command.toolCalls);
+  const next = settleRetryLocks({ ...outcome.state, suggestedActions: command.suggestedActions }, skillCheck.check);
+  return {
+    state: markChangedDrawers(state, next),
+    events: [
+      { type: 'playerActed', text: action.text, source: action.source },
+      { type: 'narrated', text: skillCheck.leadIn },
+      { type: 'skillChecked', check: skillCheck.check },
+      { type: 'narrated', text: command.narration },
+      ...roundEvents(state, resolved),
+      ...(outcome.changes.length ? [{ type: 'stateChanged' as const, changes: outcome.changes }] : []),
+    ],
+  };
+}
+
+function roundEvents(state: AdventureState, resolved: ResolvedRound): AdventureEvent[] {
+  const rewards = resolved.state.combat?.rewards ?? [];
+  return [
+    { type: 'roundResolved', round: resolved.round, results: resolved.results },
+    ...(rewards.length ? [{ type: 'stateChanged' as const, changes: rewards }] : []),
+    // Ending a Combat opens a Scene; a Defeat ends the Adventure instead.
+    ...(resolved.outcome === 'victory' || resolved.outcome === 'escape'
+      ? [{ type: 'sceneStarted' as const, title: `After the Combat at ${currentLocation(state).name}` }]
+      : []),
+  ];
 }
 
 export function currentLocation(state: AdventureState): Location {

@@ -39,7 +39,7 @@ export function AdventurePage({ id }: { id: string }) {
   const [pendingAction, setPendingAction] = useState<{ text: string; source: Source } | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [custom, setCustom] = useState('');
-  // The round count of a won Combat the Player has turned the page on.
+  // The round count of a won or escaped Combat the Player has turned the page on.
   const [leftCombat, setLeftCombat] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -130,8 +130,8 @@ export function AdventurePage({ id }: { id: string }) {
     </>
   );
   const { combat } = adventure;
-  // A won Combat stays on the spread until the Player turns back; a Defeat never leaves it.
-  const onSpread = !!combat && !(combat.outcome === 'victory' && leftCombat === combat.round);
+  // A won or escaped Combat stays on the spread until the Player turns back; a Defeat never leaves it.
+  const onSpread = !!combat && !(combat.outcome !== undefined && combat.outcome !== 'defeat' && leftCombat === combat.round);
 
   return (
     <div className="book">
@@ -152,6 +152,7 @@ export function AdventurePage({ id }: { id: string }) {
           live={live}
           error={error}
           onChoose={(choice, text) => act({ text, source: 'combat' }, { kind: 'combat', choice })}
+          onCustom={(text) => act({ text, source: 'custom' }, { kind: 'custom', text })}
           onLeave={() => setLeftCombat(combat.round)}
         />
       ) : (

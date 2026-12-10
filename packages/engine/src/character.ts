@@ -18,6 +18,7 @@ import {
   type EquipmentSlot,
   type Item,
   type Resource,
+  type StatusEffectName,
 } from './rulebook.ts';
 
 export interface CharacterCreation {
@@ -29,7 +30,8 @@ export interface CharacterCreation {
 }
 
 export interface StatusEffect {
-  name: string;
+  name: StatusEffectName;
+  strength: number;
   roundsLeft: number;
 }
 

@@ -6,6 +6,9 @@ import {
   characterSheet,
   combatView,
   contentErrors,
+  customCombatActionErrors,
+  fleeCheck,
+  inCombat,
   currentLocation,
   isLocked,
   outcomeErrors,
@@ -22,6 +25,7 @@ import {
   type CombatChoice,
   type Dice,
   type PlayerAction,
+  type ResolvedRound,
   type RolledSkillCheck,
 } from '@dap/engine';
 import type {
@@ -115,10 +119,12 @@ export async function takePlayerAction(
   const announce = (response: NarratorResponse) =>
     announceSkillCheck(adventure.state, { action: playerAction, ...response });
 
+  const fighting = inCombat(adventure.state);
   const first = await narrate(request, narrator, emit, (response) => {
     const announced = announce(response);
     return [
       ...(announced.ok ? [] : announced.errors),
+      ...customCombatActionErrors(adventure.state, response.classification, response.toolCalls),
       ...travelErrors(adventure.state, response.toolCalls),
       ...contentErrors(adventure.state, response.toolCalls),
     ];
@@ -132,8 +138,11 @@ export async function takePlayerAction(
     emit({ type: 'skillCheckAnnounced', check: announced.check });
     const check = rollSkillCheck(announced.check, dice);
     emit({ type: 'skillCheckResolved', check });
-    const second = await narrate({ ...request, skillCheck: check }, narrator, emit, (r) => [
+    // In Combat the check is the Character's turn, so this one call also describes the Round it settles.
+    const combatRound = fighting ? describeRound(resolveRound(adventure.state, { type: 'custom', check })) : undefined;
+    const second = await narrate({ ...request, skillCheck: check, ...(combatRound && { combatRound }) }, narrator, emit, (r) => [
       ...outcomeErrors(check, r.toolCalls),
+      ...customCombatActionErrors(adventure.state, first.classification, r.toolCalls),
       ...travelErrors(adventure.state, r.toolCalls),
       // With the first response's calls, which are applied before these.
       ...contentErrors(adventure.state, [...first.toolCalls, ...r.toolCalls], check),
@@ -160,34 +169,49 @@ export async function takePlayerAction(
   commit(adventure, state, events, store, emit);
 }
 
+export const ROLL_STANDS = 'The Narrator lost the thread, but the roll stands: the Round is entered as it fell.';
+
 export const ROUND_ONLY_DESCRIBED = 'A Combat Round is only described: propose no tool calls, the engine has applied everything.';
 
 // The engine resolves the Round first, so the Narrator's one call (ADR-0003) only describes it.
 export async function takeCombatRound(
   adventure: StoredAdventure,
   choice: CombatChoice,
-  { narrator, store }: { narrator: NarratorModel; store: AdventureStore },
+  { narrator, store, dice }: { narrator: NarratorModel; store: AdventureStore; dice: Dice },
   emit: (event: PlayerActionEvent) => void,
 ): Promise<void> {
-  const { round, results, outcome } = resolveRound(adventure.state, choice);
+  let fleeRoll;
+  if (choice.type === 'flee') {
+    const announced = fleeCheck(adventure.state);
+    emit({ type: 'skillCheckAnnounced', check: announced });
+    fleeRoll = rollSkillCheck(announced, dice);
+    emit({ type: 'skillCheckResolved', check: fleeRoll });
+  }
+  const resolved = resolveRound(adventure.state, fleeRoll ? { type: 'flee', check: fleeRoll } : (choice as Exclude<CombatChoice, { type: 'flee' }>));
   const request: NarratorRequest = {
     adventure: adventure.state,
     recentExchanges: recentExchanges(adventure.log),
     playerAction: { text: describeCombatChoice(adventure.state, choice), source: 'combat' },
-    combatRound: { round, results, ...(outcome && { outcome }) },
+    combatRound: describeRound(resolved),
   };
-  const described = await narrate(request, narrator, emit, (r) => (r.toolCalls.length ? [ROUND_ONLY_DESCRIBED] : []));
-  if (!described) return emit({ type: 'error', message: ACTION_NOT_USED_UP, actionConsumed: false });
+  const narrated = await narrate(request, narrator, emit, (r) => (r.toolCalls.length ? [ROUND_ONLY_DESCRIBED] : []));
+  if (!narrated && !fleeRoll) return emit({ type: 'error', message: ACTION_NOT_USED_UP, actionConsumed: false });
+  // A roll the Player has seen cannot be taken back, so the Round stands with its ledger as the account.
+  const described = narrated ?? { narration: resolved.results.join(' '), suggestedActions: adventure.state.suggestedActions };
 
   emit({ type: 'narratorStatus', status: 'enteringChanges' });
   const { state, events } = apply(adventure.state, {
     type: 'resolveCombatRound',
     choice,
+    ...(fleeRoll && { fleeCheck: fleeRoll }),
     narration: described.narration,
     suggestedActions: described.suggestedActions,
   });
   commit(adventure, state, events, store, emit);
+  if (!narrated) emit({ type: 'error', message: ROLL_STANDS, actionConsumed: true });
 }
+
+const describeRound = ({ round, results, outcome }: ResolvedRound) => ({ round, results, ...(outcome && { outcome }) });
 
 function commit(
   adventure: StoredAdventure,

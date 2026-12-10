@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { CLASSES } from '@dap/engine';
 import { describe, expect, it } from 'vitest';
-import { ACTION_NOT_USED_UP } from './gameLoop.ts';
+import { ACTION_NOT_USED_UP, ROLL_STANDS } from './gameLoop.ts';
 import { ScriptedNarrator } from './narrator/scripted.ts';
 import { AdventureStore } from './store.ts';
 import { createAdventure, ferryman, getAdventure, parseSse, startApp, submit, wren, type App } from './testing.ts';
@@ -60,13 +60,14 @@ describe('a Combat', () => {
     expect(await getAdventure(app, id)).toEqual(before);
   });
 
-  it('holds the Player to Combat choices until it ends, and takes none outside one', async () => {
+  it('holds the Player to Combat choices or their own action until it ends, and takes no Combat choice outside one', async () => {
     const app = startApp(new ScriptedNarrator([ambush()]));
     const id = await createAdventure(app);
 
     expect((await playRound(app, id, attackOgre)).statusCode).toBe(409);
     await submit(app, id, 'I wade into the reeds');
-    expect((await submit(app, id, 'I run for the ferry')).statusCode).toBe(409);
+    const suggested = await app.inject({ method: 'POST', url: `/api/adventures/${id}/actions`, payload: { kind: 'suggested', index: 0 } });
+    expect(suggested.statusCode).toBe(409);
     expect((await playRound(app, id, { type: 'attack', targetId: 'mira' })).statusCode).toBe(409);
   });
 
@@ -83,5 +84,58 @@ describe('a Combat', () => {
     expect(view).toMatchObject({ ending: 'Defeat', character: { health: 0 }, combat: { outcome: 'defeat' } });
     expect((await submit(app, id, 'I crawl away')).statusCode).toBe(409);
     expect((await app.inject({ method: 'POST', url: `/api/adventures/${id}/commands`, payload: { type: 'consume', item: 'Healing Potion' } })).statusCode).toBe(409);
+  });
+});
+
+describe('leaving the menu', () => {
+  it('fleeing rolls Dexterity against the encounter, and a Success ends the Combat in an escape', async () => {
+    const narrator = new ScriptedNarrator([ambush(), described]);
+    const app = startApp(narrator, undefined, () => 10);
+    const id = await createAdventure(app);
+    await submit(app, id, 'I wade into the reeds');
+
+    const events = parseSse((await playRound(app, id, { type: 'flee' })).payload);
+
+    expect(events.find((e) => e.type === 'skillCheckResolved')?.data.check).toMatchObject({ attribute: 'Dexterity', difficulty: 'Moderate', roll: 10 });
+    expect(narrator.requests[1]?.combatRound).toEqual({ round: 1, results: ['Wren Ashdown escapes the Combat (Success).'], outcome: 'escape' });
+    expect((await getAdventure(app, id)).combat).toMatchObject({ outcome: 'escape', enemies: [{ id: 'ogre', state: 'active' }] });
+  });
+
+  it('a flee roll the Player has seen stands even when the Narrator fails to describe it, so it cannot be rerolled', async () => {
+    const meddling = { ...described, toolCalls: [{ tool: 'propose_reward', tier: 'major', reason: 'x' }] };
+    const app = startApp(new ScriptedNarrator([ambush(), meddling, meddling]), undefined, () => 2);
+    const id = await createAdventure(app);
+    await submit(app, id, 'I wade into the reeds');
+
+    const events = parseSse((await playRound(app, id, { type: 'flee' })).payload);
+
+    expect(events.at(-1)?.data).toMatchObject({ message: ROLL_STANDS, actionConsumed: true });
+    const { combat } = await getAdventure(app, id);
+    expect(combat.round).toBe(1);
+    expect(combat.outcome).toBeUndefined();
+  });
+
+  it('a custom action in Combat is a Skill Check that takes the Character’s turn, within two Narrator calls', async () => {
+    const gambit = {
+      narration: 'You eye the brazier.',
+      suggestedActions: described.suggestedActions,
+      classification: 'uncertain',
+      toolCalls: [{ tool: 'request_skill_check', targetId: 'ogre', attribute: 'Dexterity', difficulty: 'Moderate', situationalModifier: 0, reason: 'Kick' }],
+    };
+    const narrator = new ScriptedNarrator([ambush(), gambit, described]);
+    const app = startApp(narrator, undefined, () => 10);
+    const id = await createAdventure(app);
+    await submit(app, id, 'I wade into the reeds');
+
+    await submit(app, id, 'I kick the brazier into the ogre');
+
+    expect(narrator.requests).toHaveLength(3);
+    expect(narrator.requests[2]?.combatRound).toEqual({
+      round: 1,
+      results: ["Wren Ashdown's gambit (Success) hits Bog Ogre for 8 (12 → 4).", 'Bog Ogre hits Wren Ashdown for 3 (20 → 17).'],
+    });
+    const view = await getAdventure(app, id);
+    expect(view.combat).toMatchObject({ round: 1, enemies: [{ id: 'ogre', health: 4 }] });
+    expect(view.log.at(-1)).toEqual({ kind: 'round', round: 1, events: narrator.requests[2]?.combatRound?.results });
   });
 });

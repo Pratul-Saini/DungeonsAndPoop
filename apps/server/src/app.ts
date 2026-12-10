@@ -205,7 +205,8 @@ function startAction(request: PlayerActionRequest, state: AdventureState, deps: 
 function refusalOf(request: PlayerActionRequest, state: AdventureState): string | undefined {
   if (state.ending) return ENDED;
   if (request.kind === 'combat') return combatChoiceErrors(state, request.choice)[0];
-  if (inCombat(state)) return 'You are in the middle of a Combat: choose from its menu';
+  // A custom action is the one way off the menu, and it takes the Character's turn.
+  if (inCombat(state) && request.kind !== 'custom') return 'You are in the middle of a Combat: choose from its menu, or try something of your own';
   return undefined;
 }
 

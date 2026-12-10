@@ -1,7 +1,9 @@
 import {
+  ABILITY_TARGETS,
   ARMOR_TYPES,
   ATTRIBUTES,
   CLASS_NAMES,
+  COMBAT_OUTCOMES,
   CONSUMABLE_TYPES,
   DEGREES_OF_SUCCESS,
   DIFFICULTIES,
@@ -13,6 +15,7 @@ import {
   RARITIES,
   RELATIONSHIPS,
   RESOURCES,
+  STATUS_EFFECTS,
   WEAPON_TYPES,
 } from '@dap/engine';
 import { z } from 'zod';
@@ -71,6 +74,7 @@ export const characterCreationRequestSchema = z.object({
 export type CharacterCreationRequest = z.infer<typeof characterCreationRequestSchema>;
 
 export const typeOf = <T extends object>(types: T) => z.enum(Object.keys(types) as [Extract<keyof T, string>]);
+const statusEffectSchema = z.object({ name: typeOf(STATUS_EFFECTS), strength: z.number(), roundsLeft: z.int() });
 const itemSchema = z.discriminatedUnion('kind', [
   z.object({
     name: z.string(),
@@ -106,7 +110,7 @@ export const characterViewSchema = z.object({
   resourcePoints: z.int(),
   inventory: z.array(itemSchema),
   abilities: z.array(z.object({ name: z.string(), description: z.string(), cost: z.number() })),
-  statusEffects: z.array(z.object({ name: z.string(), roundsLeft: z.int() })),
+  statusEffects: z.array(statusEffectSchema),
 });
 export type CharacterView = z.infer<typeof characterViewSchema>;
 
@@ -160,7 +164,7 @@ export const personSchema = z.object({
 });
 export type PersonView = z.infer<typeof personSchema>;
 
-const combatOutcomeSchema = z.enum(['victory', 'defeat']);
+const combatOutcomeSchema = z.enum(COMBAT_OUTCOMES);
 
 // Derived by the engine, so the UI holds no rules.
 export const combatViewSchema = z.object({
@@ -179,9 +183,15 @@ export const combatViewSchema = z.object({
       maxHealth: z.int(),
       attackDamage: z.int(),
       state: z.enum(ENEMY_STATES),
+      statusEffects: z.array(statusEffectSchema),
     }),
   ),
   turnOrder: z.array(z.object({ id: z.string(), name: z.string(), initiative: z.int(), isCharacter: z.boolean() })),
+  abilities: z.array(
+    z.object({ name: z.string(), description: z.string(), cost: z.int(), target: z.enum(ABILITY_TARGETS), affordable: z.boolean() }),
+  ),
+  consumables: z.array(z.object({ name: z.string(), type: typeOf(CONSUMABLE_TYPES), quantity: z.int(), usable: z.boolean() })),
+  fleeDifficulty: difficultySchema,
 });
 export type CombatView = z.infer<typeof combatViewSchema>;
 
@@ -219,6 +229,9 @@ export const playerActionRequestSchema = z.discriminatedUnion('kind', [
     choice: z.discriminatedUnion('type', [
       z.object({ type: z.literal('attack'), targetId: z.string().min(1) }),
       z.object({ type: z.literal('defend') }),
+      z.object({ type: z.literal('ability'), ability: z.string().min(1), targetId: z.string().min(1).optional() }),
+      z.object({ type: z.literal('consumable'), item: z.string().min(1) }),
+      z.object({ type: z.literal('flee') }),
     ]),
   }),
 ]);
