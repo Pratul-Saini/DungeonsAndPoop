@@ -136,5 +136,6 @@ const sendStream = (reply: FastifyReply, stream: PassThrough) =>
 function toPlayerAction(request: PlayerActionRequest, state: AdventureState): PlayerAction | undefined {
   if (request.kind === 'custom') return { text: request.text, source: 'custom' };
   const suggestion = state.suggestedActions[request.index];
-  return suggestion && { text: suggestion.label, source: 'suggested', ...(suggestion.check && { check: suggestion.check }) };
+  if (!suggestion || suggestion.locked) return undefined;
+  return { text: suggestion.label, source: 'suggested', ...(suggestion.check && { check: suggestion.check }) };
 }

@@ -258,6 +258,54 @@ describe('an uncertain action', () => {
   });
 });
 
+describe('a failed Skill Check', () => {
+  const latchCheck = {
+    narration: 'You crouch by the rusted latch.',
+    suggestedActions: [{ label: 'Wait' }, { label: 'Leave' }],
+    toolCalls: [
+      {
+        tool: 'request_skill_check',
+        targetId: 'chapel-door',
+        attribute: 'Dexterity',
+        difficulty: 'Moderate',
+        situationalModifier: 0,
+        reason: 'The latch is rusted',
+      },
+    ],
+    classification: 'uncertain',
+  };
+  const tryAgain = { label: 'Try the latch again', check: { targetId: 'chapel-door', attribute: 'Dexterity', difficulty: 'Moderate' } };
+  const forceIt = { label: 'Shoulder the door', check: { targetId: 'chapel-door', attribute: 'Strength', difficulty: 'Moderate' } };
+  const latchHolds = { narration: 'The latch holds fast.', suggestedActions: [tryAgain, forceIt], toolCalls: [] };
+  // Wren's Dexterity is +3, so a 2 totals 5 against Moderate (10): a Failure.
+  const failingRoll = () => 2;
+
+  it('shows the failed approach locked and refuses it, while another attribute can still be chosen', async () => {
+    const narrator = new ScriptedNarrator([latchCheck, latchHolds]);
+    const { app, id } = await appWithAdventure(narrator, undefined, failingRoll);
+    await submit(app, id, 'I slip the latch');
+
+    expect((await getAdventure(app, id)).suggestedActions).toEqual([{ ...tryAgain, locked: true }, forceIt]);
+    const choose = (index: number) =>
+      app.inject({ method: 'POST', url: `/api/adventures/${id}/actions`, payload: { kind: 'suggested', index } });
+    expect((await choose(0)).statusCode).toBe(409);
+    expect(narrator.requests).toHaveLength(2);
+  });
+
+  it('keeps the lock when the result could not be narrated, so the failed roll cannot be erased', async () => {
+    const narrator = new ScriptedNarrator([latchCheck, { narration: 'The latch' }, { narration: 'The latch' }, latchCheck]);
+    const { app, id } = await appWithAdventure(narrator, undefined, failingRoll);
+    const before = await getAdventure(app, id);
+
+    const events = parseSse((await submit(app, id, 'I slip the latch')).payload);
+    expect(events.at(-1)).toMatchObject({ type: 'error', data: { actionConsumed: false } });
+    expect((await getAdventure(app, id)).log).toEqual(before.log);
+
+    await submit(app, id, 'I slip the latch');
+    expect(narrator.requests.at(-1)?.retry?.errors.join('\n')).toMatch(/locked/);
+  });
+});
+
 describe('autosave and resume', () => {
   it('resumes every Player Action after the server restarts on the same database', async () => {
     const db = new DatabaseSync(':memory:');

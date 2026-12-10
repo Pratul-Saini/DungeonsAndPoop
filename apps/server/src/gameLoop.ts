@@ -4,6 +4,7 @@ import {
   apply,
   beginAdventure,
   currentLocation,
+  isLocked,
   outcomeErrors,
   rollSkillCheck,
   type AdventureEvent,
@@ -11,6 +12,7 @@ import {
   type Character,
   type Dice,
   type PlayerAction,
+  type RolledSkillCheck,
 } from '@dap/engine';
 import type {
   AdventureCreationEvent,
@@ -37,6 +39,8 @@ export const RECENT_EXCHANGES = 6;
 const MAX_ATTEMPTS = 2;
 
 export const ACTION_NOT_USED_UP = 'The Narrator lost the thread. Your action was not used up.';
+export const FAILED_ROLL_STANDS =
+  'The Narrator lost the thread. Your action was not used up, but the failed roll stands: that attribute is locked against that target for now.';
 
 export const GENERATION_FAILED =
   'The Narrator could not finish drafting your Adventure, so nothing was saved. Try again, or adjust your Character.';
@@ -115,9 +119,11 @@ export async function takePlayerAction(
     emit({ type: 'skillCheckAnnounced', check: announced.check });
     const check = rollSkillCheck(announced.check, dice);
     emit({ type: 'skillCheckResolved', check });
-    // A failed second call discards the roll too, since nothing of the action is applied.
     const second = await narrate({ ...request, skillCheck: check }, narrator, emit, (r) => outcomeErrors(check, r.toolCalls));
-    if (!second) return notUsedUp();
+    if (!second) {
+      const kept = keepFailedRoll(adventure, check, store, emit);
+      return kept ? undefined : notUsedUp();
+    }
     skillCheck = { leadIn: first.narration, leadInToolCalls: first.toolCalls, check };
     final = second;
   }
@@ -139,6 +145,22 @@ export async function takePlayerAction(
 
   for (const entry of entries) emit({ type: 'logEntry', entry });
   emit({ type: 'stateApplied', adventure: toView(next) });
+}
+
+// Nothing of the action is applied, except a failed roll's lock, so a Narrator failure cannot erase a bad roll.
+// Returns whether a lock was kept, having then told the Player so.
+function keepFailedRoll(
+  adventure: StoredAdventure,
+  rolledCheck: RolledSkillCheck,
+  store: AdventureStore,
+  emit: (event: PlayerActionEvent) => void,
+): boolean {
+  const { state } = apply(adventure.state, { type: 'abandonPlayerAction', rolledCheck });
+  if (!isLocked(state, rolledCheck)) return false;
+  store.recordPlayerAction(adventure.id, state, []);
+  emit({ type: 'stateApplied', adventure: toView({ ...adventure, state }) });
+  emit({ type: 'error', message: FAILED_ROLL_STANDS, actionConsumed: false });
+  return true;
 }
 
 // Older history reaches the Narrator only through the Chronicle (ADR-0003).

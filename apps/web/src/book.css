@@ -87,6 +87,7 @@ ol { margin: 0; padding: 0; list-style: none; }
   border-bottom: 1px dotted rgba(42, 29, 18, 0.22); padding: 9px 6px; font-size: 18px;
 }
 .choices li button:disabled { opacity: 0.42; }
+.choices li.is-locked .choice-label { text-decoration: line-through; text-decoration-color: rgba(42, 29, 18, 0.35); }
 .choices li button:not(:disabled):hover { background: rgba(122, 31, 34, 0.05); }
 .numeral { color: var(--oxblood); font-weight: bold; }
 .choice-hint { font-size: 13px; font-style: italic; color: var(--slate); white-space: nowrap; }

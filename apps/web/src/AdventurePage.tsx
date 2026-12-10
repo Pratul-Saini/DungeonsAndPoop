@@ -115,13 +115,15 @@ export function AdventurePage({ id }: { id: string }) {
           <div className="choices-head">What will {firstName} do?</div>
           <ol>
             {adventure.suggestedActions.map((s, i) => (
-              <li key={s.label}>
-                <button disabled={busy} onClick={() => act({ text: s.label, source: 'suggested' }, { kind: 'suggested', index: i })}>
+              <li key={s.label} className={s.locked ? 'is-locked' : undefined}>
+                <button disabled={busy || s.locked} onClick={() => act({ text: s.label, source: 'suggested' }, { kind: 'suggested', index: i })}>
                   <span className="numeral">{ROMAN[i]}.</span>
-                  <span>{s.label}…</span>
+                  <span className="choice-label">{s.label}…</span>
                   {s.check && (
                     <span className="choice-hint">
-                      {s.check.attribute} · {s.check.difficulty} ({DIFFICULTIES[s.check.difficulty]})
+                      {s.locked
+                        ? `🔒 ${s.check.attribute} already failed here`
+                        : `${s.check.attribute} · ${s.check.difficulty} (${DIFFICULTIES[s.check.difficulty]})`}
                     </span>
                   )}
                 </button>

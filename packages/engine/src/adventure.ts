@@ -1,6 +1,7 @@
 import type { Character } from './character.ts';
 import type { Attribute, ConsequenceKind, ConsequenceTier, Difficulty, Relationship } from './rulebook.ts';
 import type { Boss, MainQuest, SignificantNpc, SkeletonLocation } from './skeleton.ts';
+import { settleRetryLocks, type RetryLock } from './retryLocks.ts';
 import type { RolledSkillCheck } from './skillCheck.ts';
 
 export type ActionSource = 'suggested' | 'custom' | 'combat';
@@ -21,6 +22,8 @@ export interface PlayerAction {
 export interface SuggestedAction {
   label: string;
   check?: CheckHint;
+  // Set by the engine when the check's approach has already failed here.
+  locked?: boolean;
 }
 
 export type Classification = 'guaranteed' | 'uncertain' | 'impossible';
@@ -60,6 +63,7 @@ export interface AdventureState {
   locationId: string;
   character: Character;
   suggestedActions: SuggestedAction[];
+  retryLocks: RetryLock[];
   world: World;
 }
 
@@ -74,6 +78,8 @@ export type Command =
       // The first Narrator response, which led up to the Skill Check rolled before this narration.
       skillCheck?: { leadIn: string; leadInToolCalls?: NarratorToolCall[]; check: RolledSkillCheck };
     }
+  // The action is not used up, but a failed roll the Player has already seen still stands.
+  | { type: 'abandonPlayerAction'; rolledCheck?: RolledSkillCheck }
   | {
       type: 'openAdventure';
       narration: string;
@@ -113,7 +119,7 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
           ]
         : [];
       return {
-        state: { ...state, suggestedActions: command.suggestedActions },
+        state: settleRetryLocks({ ...state, suggestedActions: command.suggestedActions }, command.skillCheck?.check),
         events: [
           { type: 'playerActed', text: command.action.text, source: command.action.source },
           ...leadIn,
@@ -121,11 +127,13 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
           { type: 'narrated', text: command.narration },
         ],
       };
+    case 'abandonPlayerAction':
+      return { state: settleRetryLocks(state, command.rolledCheck), events: [] };
     case 'openAdventure': {
       // Arriving at the starting location opens a Scene even if the Narrator named none.
       const scenes = (command.toolCalls ?? []).flatMap(applyToolCall);
       return {
-        state: { ...state, suggestedActions: command.suggestedActions },
+        state: settleRetryLocks({ ...state, suggestedActions: command.suggestedActions }),
         events: [
           ...(scenes.length ? scenes : [{ type: 'sceneStarted' as const, title: currentLocation(state).name }]),
           { type: 'narrated', text: command.narration },

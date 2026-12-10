@@ -29,7 +29,9 @@ export const skillCheckSchema = z.object({
   degree: z.enum(DEGREES_OF_SUCCESS).optional(),
 });
 export type SkillCheckView = z.infer<typeof skillCheckSchema>;
-export type SuggestedActionView = z.infer<typeof suggestedActionSchema>;
+// The Narrator cannot lock a suggestion: only the engine adds this.
+const suggestedActionViewSchema = suggestedActionSchema.extend({ locked: z.boolean().optional() });
+export type SuggestedActionView = z.infer<typeof suggestedActionViewSchema>;
 
 export const logEntrySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('scene'), title: z.string() }),
@@ -75,7 +77,7 @@ export const adventureViewSchema = z.object({
   title: z.string(),
   location: z.string(),
   character: characterViewSchema,
-  suggestedActions: z.array(suggestedActionSchema),
+  suggestedActions: z.array(suggestedActionViewSchema),
   log: z.array(logEntrySchema),
 });
 export type AdventureView = z.infer<typeof adventureViewSchema>;

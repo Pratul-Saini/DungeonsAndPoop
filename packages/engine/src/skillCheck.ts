@@ -1,4 +1,5 @@
 import type { AdventureState, Classification, NarratorToolCall, PlayerAction } from './adventure.ts';
+import { isLocked } from './retryLocks.ts';
 import {
   attributeModifier,
   BALANCE,
@@ -59,6 +60,11 @@ export function announceSkillCheck(state: AdventureState, { action, classificati
     else if (request.targetId !== targetId || request.attribute !== attribute || request.difficulty !== difficulty) {
       errors.push(`The Player chose a suggestion that promised ${promised}; request exactly that check.`);
     }
+  }
+  if (request && isLocked(state, request)) {
+    errors.push(
+      `${request.attribute} against "${request.targetId}" already failed and is locked until the Character's circumstances change; try a different attribute or approach.`,
+    );
   }
   if (toolCalls.some((c) => c.tool === 'propose_consequence')) {
     errors.push('propose_consequence only follows a rolled Skill Check that fell short of Success.');
