@@ -8,6 +8,7 @@ import {
   type ConsequenceTier,
   type Difficulty,
   type Relationship,
+  type Item,
   type RewardTier,
 } from './rulebook.ts';
 import type { Boss, SignificantNpc, SkeletonLocation } from './skeleton.ts';
@@ -17,6 +18,7 @@ import type { RolledSkillCheck } from './skillCheck.ts';
 import { travelErrors } from './travel.ts';
 import { applyNpcCall, meetPresentNpcs } from './npcs.ts';
 import { settleLevel } from './levelling.ts';
+import { rest } from './resting.ts';
 import {
   combatChoiceErrors,
   customCombatActionErrors,
@@ -30,7 +32,7 @@ import {
   type ResolvedRound,
 } from './combat.ts';
 
-export type ActionSource = 'suggested' | 'custom' | 'combat';
+export type ActionSource = 'suggested' | 'custom' | 'combat' | 'rest';
 
 export interface CheckHint {
   targetId: string;
@@ -99,6 +101,8 @@ export interface Npc extends SignificantNpc {
   alive: boolean;
   // Set once the Character has shared a location with them, so the People drawer spoils no one.
   met: boolean;
+  // A merchant's wares, set when first met and kept from then on.
+  stock?: Item[];
 }
 
 export interface World {
@@ -151,6 +155,8 @@ export type Command =
       narration: string;
       suggestedActions: SuggestedAction[];
     }
+  // Resolved by the engine; the Narrator only describes it.
+  | { type: 'rest'; narration: string; suggestedActions: SuggestedAction[] }
   // The action is not used up, but a failed roll the Player has already seen still stands.
   | { type: 'abandonPlayerAction'; rolledCheck?: RolledSkillCheck }
   | {
@@ -254,6 +260,18 @@ function applyCommand(state: AdventureState, command: Command): ApplyResult {
           ...(fleeCheck ? [{ type: 'skillChecked' as const, check: fleeCheck }] : []),
           { type: 'narrated', text: command.narration },
           ...roundEvents(state, resolved),
+        ],
+      };
+    }
+    case 'rest': {
+      const rested = rest(state.combat?.outcome ? { ...state, combat: undefined } : state);
+      const next = settleRetryLocks({ ...rested.state, suggestedActions: command.suggestedActions });
+      return {
+        state: markChangedDrawers(state, next),
+        events: [
+          { type: 'playerActed', text: `Rest at ${currentLocation(state).name}`, source: 'rest' },
+          { type: 'narrated', text: command.narration },
+          ...(rested.changes.length ? [{ type: 'stateChanged' as const, changes: rested.changes }] : []),
         ],
       };
     }

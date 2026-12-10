@@ -1,6 +1,7 @@
 import { addToChronicle, currentLocation, type AdventureState, type NarratorToolCall, type Npc } from './adventure.ts';
 import { RELATIONSHIPS, type Relationship } from './rulebook.ts';
 import { succeeded, type RolledSkillCheck } from './skillCheck.ts';
+import { stockMerchant } from './trade.ts';
 
 type NpcToolCall = Extract<NarratorToolCall, { tool: 'shift_relationship' | 'record_npc_memory' | 'kill_npc' }>;
 
@@ -31,7 +32,10 @@ export function peopleMet({ world }: AdventureState): Person[] {
 export function meetPresentNpcs(state: AdventureState): AdventureState {
   const met = (n: Npc) => n.met || (n.alive && n.locationId === state.locationId);
   if (state.world.npcs.every((n) => n.met === met(n))) return state;
-  return { ...state, world: { ...state.world, npcs: state.world.npcs.map((n) => ({ ...n, met: met(n) })) } };
+  const npcs = state.world.npcs.map((n) =>
+    n.met === met(n) ? n : stockMerchant({ ...n, met: true }, state.character.level),
+  );
+  return { ...state, world: { ...state.world, npcs } };
 }
 
 // Checks one action's calls in order, so someone created or killed earlier in it counts.

@@ -7,6 +7,7 @@ const MARGIN_NOTES: Record<Source, string> = {
   custom: 'in your own words',
   suggested: 'your choice',
   combat: 'in Combat',
+  rest: 'to rest',
 };
 
 export function Log({ log }: { log: LogEntry[] }) {

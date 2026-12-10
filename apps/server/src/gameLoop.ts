@@ -19,6 +19,8 @@ import {
   peopleMet,
   journal,
   describeCombatChoice,
+  merchantsHere,
+  restOffer,
   type AdventureEvent,
   type AdventureSkeleton,
   type AdventureState,
@@ -224,6 +226,31 @@ export async function takeCombatRound(
   if (!narrated) emit({ type: 'error', message: ROLL_STANDS, actionConsumed: true });
 }
 
+export const REST_ONLY_DESCRIBED =
+  'A rest is only described: propose no tool calls, the engine has applied everything.';
+
+// The engine has already checked the rest is allowed, so the Narrator's one call (ADR-0003) only describes it.
+export async function takeRest(
+  adventure: StoredAdventure,
+  { narrator, store }: { narrator: NarratorModel; store: AdventureStore },
+  emit: (event: PlayerActionEvent) => void,
+): Promise<void> {
+  const request: NarratorRequest = {
+    adventure: adventure.state,
+    recentExchanges: recentExchanges(adventure.log),
+    playerAction: { text: `Rest at ${currentLocation(adventure.state).name}`, source: 'rest' },
+  };
+  const narrated = await narrate(request, narrator, emit, (r) => (r.toolCalls.length ? [REST_ONLY_DESCRIBED] : []));
+  if (!narrated) return emit({ type: 'error', message: ACTION_NOT_USED_UP, actionConsumed: false });
+  emit({ type: 'narratorStatus', status: 'enteringChanges' });
+  const { state, events } = apply(adventure.state, {
+    type: 'rest',
+    narration: narrated.narration,
+    suggestedActions: narrated.suggestedActions,
+  });
+  commit(adventure, state, events, store, emit);
+}
+
 const describeRound = ({ round, results, outcome }: ResolvedRound) => ({ round, results, ...(outcome && { outcome }) });
 
 function commit(
@@ -314,6 +341,7 @@ function describeIssues(error: ZodError): string[] {
 
 export function toView({ id, state, log }: StoredAdventure): AdventureView {
   const combat = combatView(state);
+  const rest = restOffer(state);
   return {
     id,
     title: state.title,
@@ -327,6 +355,8 @@ export function toView({ id, state, log }: StoredAdventure): AdventureView {
     changedDrawers: state.changedDrawers,
     suggestedActions: state.suggestedActions,
     ...(combat && { combat }),
+    merchants: merchantsHere(state),
+    ...(rest && { rest }),
     ...(state.ending && { ending: state.ending }),
     log,
   };

@@ -2,12 +2,13 @@ import type { AdventureState } from './adventure.ts';
 import { characterSheet, withRaisedMaximums, type Character } from './character.ts';
 import { markChangedDrawers } from './drawers.ts';
 import { settleRetryLocks } from './retryLocks.ts';
+import { applyTrade, type TradeCommand } from './trade.ts';
 import { BALANCE, CONSUMABLE_TYPES, type Attribute, type Item } from './rulebook.ts';
 
 // Applied instantly with no Narrator call, so they never cost the Player an action.
 export const ITEM_COMMAND_TYPES = ['equip', 'unequip', 'consume', 'discard'] as const;
 type ItemCommand = { type: (typeof ITEM_COMMAND_TYPES)[number]; item: string };
-export type DirectCommand = ItemCommand | { type: 'spendAttributePoint'; attribute: Attribute };
+export type DirectCommand = ItemCommand | TradeCommand | { type: 'spendAttributePoint'; attribute: Attribute };
 
 export type DirectCommandResult = { ok: true; state: AdventureState } | { ok: false; error: string };
 
@@ -21,6 +22,11 @@ export function applyDirectCommand(state: AdventureState, command: DirectCommand
       ok: true,
       state: markChangedDrawers(state, settleRetryLocks({ ...state, character: changed }), 'character'),
     };
+  }
+  if (command.type === 'buy' || command.type === 'sell') {
+    const traded = applyTrade(state, command);
+    if (typeof traded === 'string') return refuse(traded);
+    return { ok: true, state: markChangedDrawers(state, settleRetryLocks(traded), 'inventory') };
   }
   const item = character.inventory.find((i) => i.name === command.item);
   if (!item) return refuse(`${character.name} has no ${command.item}.`);

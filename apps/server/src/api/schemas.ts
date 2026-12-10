@@ -55,7 +55,7 @@ export type SuggestedActionView = z.infer<typeof suggestedActionViewSchema>;
 export const logEntrySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('scene'), title: z.string() }),
   z.object({ kind: z.literal('narration'), text: z.string(), refusal: z.boolean().optional() }),
-  z.object({ kind: z.literal('action'), text: z.string(), source: z.enum(['suggested', 'custom', 'combat']) }),
+  z.object({ kind: z.literal('action'), text: z.string(), source: z.enum(['suggested', 'custom', 'combat', 'rest']) }),
   z.object({ kind: z.literal('skillCheck'), check: skillCheckSchema }),
   z.object({ kind: z.literal('stateChange'), changes: z.array(z.string()) }),
   z.object({ kind: z.literal('combatStarted'), enemies: z.array(z.string()) }),
@@ -226,6 +226,23 @@ export const combatViewSchema = z.object({
 });
 export type CombatView = z.infer<typeof combatViewSchema>;
 
+const priceSchema = z.object({
+  base: z.int(),
+  charismaPercent: z.int(),
+  relationshipPercent: z.int(),
+  total: z.int(),
+});
+
+// One merchant here, priced by the engine; a Hostile one comes with a refusal and nothing to trade.
+export const tradeViewSchema = z.object({
+  merchant: z.object({ id: z.string(), name: z.string(), relationship: z.enum(RELATIONSHIPS) }),
+  refusal: z.string().optional(),
+  wares: z.array(z.object({ item: itemSchema, price: priceSchema })),
+  pack: z.array(z.object({ item: itemSchema, price: priceSchema })),
+  crowns: z.int(),
+});
+export type TradeView = z.infer<typeof tradeViewSchema>;
+
 export const adventureViewSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -239,6 +256,9 @@ export const adventureViewSchema = z.object({
   changedDrawers: z.array(drawerSchema),
   suggestedActions: z.array(suggestedActionViewSchema),
   combat: combatViewSchema.optional(),
+  merchants: z.array(tradeViewSchema),
+  // Present where the Character may rest, with what lodging costs.
+  rest: z.object({ lodging: z.int() }).optional(),
   ending: z.enum(['Defeat']).optional(),
   log: z.array(logEntrySchema),
 });
@@ -250,12 +270,14 @@ export const drawerParamsSchema = adventureParamsSchema.extend({ drawer: drawerS
 export const directCommandRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.enum(ITEM_COMMAND_TYPES), item: z.string().min(1) }),
   z.object({ type: z.literal('spendAttributePoint'), attribute: attributeSchema }),
+  z.object({ type: z.enum(['buy', 'sell']), merchantId: z.string().min(1), item: z.string().min(1) }),
 ]);
 export type DirectCommandRequest = z.infer<typeof directCommandRequestSchema>;
 
 export const playerActionRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('custom'), text: z.string().trim().min(1).max(500) }),
   z.object({ kind: z.literal('suggested'), index: z.int().min(0) }),
+  z.object({ kind: z.literal('rest') }),
   z.object({
     kind: z.literal('combat'),
     choice: z.discriminatedUnion('type', [

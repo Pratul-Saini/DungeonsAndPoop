@@ -23,6 +23,7 @@ export const drownedBell = {
         name: 'The Gull & Lantern',
         description: 'A low, warm inn that smells of peat smoke.',
         safe: true,
+        inn: true,
         connections: ['ferry'],
       },
       {
@@ -63,6 +64,7 @@ export const drownedBell = {
         motivations: 'Keep her inn above the waterline.',
         knowledge: 'Who last rang the bell, and why.',
         locationId: 'inn',
+        merchant: true,
         allies: ['hesk'],
       },
       {

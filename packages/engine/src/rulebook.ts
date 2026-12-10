@@ -26,6 +26,20 @@ export const BALANCE = {
   // A consequence's harm, in health lost.
   harm: { minor: 3, moderate: 6, major: 10 },
   startingCrowns: 10,
+  trade: {
+    consumablePrice: { 'Healing Potion': 8, 'Restorative Tonic': 8, Elixir: 14 },
+    equipmentPrice: { Common: 12, Uncommon: 25, Rare: 50, Epic: 100, Legendary: 250 },
+    // A merchant pays this share of an item's base price.
+    sellShare: 0.5,
+    // Per point of Charisma modifier: what the Character buys gets cheaper, what they sell dearer.
+    charismaPercent: 5,
+    // On buying prices, reversed on selling; a Hostile merchant will not trade at all.
+    relationshipPercent: { Unfriendly: 20, Neutral: 0, Friendly: -10, Trusted: -20 },
+    // Equipment is stocked at the best rarity loot could have at the Character's level when the merchant is met.
+    stock: { 'Healing Potion': 3, 'Restorative Tonic': 2, Elixir: 1 },
+  },
+  // Paid to rest at an inn; other Safe Locations are free.
+  lodging: 5,
   // What overcoming a challenge pays, by Reward Tier.
   reward: { minor: { xp: 25, crowns: 5 }, moderate: { xp: 50, crowns: 15 }, major: { xp: 100, crowns: 30 } },
   // What completing a quest pays, by the tier the Narrator sized it at; the main quest is always major.

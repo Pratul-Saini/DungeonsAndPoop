@@ -22,6 +22,7 @@ export const worldStepSchema = z.object({
         name: text(60),
         description: text(400),
         safe: z.boolean().describe('True where the Character may rest, such as an inn or shrine.'),
+        inn: z.boolean().optional().describe('True for an inn, which charges for lodging; an inn is also safe.'),
         connections: z.array(id).max(6).describe('Ids of the locations reachable directly from here.'),
       }),
     )
@@ -57,6 +58,7 @@ export const npcsStepSchema = z.object({
         motivations: text(300),
         knowledge: text(400).describe('What they know that matters to the main quest or the Character.'),
         locationId: id.describe('Id of the location where they are found.'),
+        merchant: z.boolean().optional().describe('True if they sell wares to the Character.'),
         allies: z.array(id).max(5).describe('Ids of the other Significant NPCs who would avenge them; may be empty.'),
       }),
     )

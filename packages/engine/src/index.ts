@@ -12,3 +12,5 @@ export * from './npcs.ts';
 export * from './combat.ts';
 export * from './levelling.ts';
 export * from './quests.ts';
+export * from './trade.ts';
+export * from './resting.ts';

@@ -44,7 +44,11 @@ Rewards: after a Skill Check that succeeded at overcoming a real challenge, you 
   .map(([difficulty, tier]) => `up to ${tier} for ${difficulty}`)
   .join(', ')}) with its reason; the engine turns it into XP and crowns.
 
+Trade and rest: the Player buys from and sells to a merchant, and rests at a Safe Location, through the game itself; never sell, give or take items or crowns for them in toolCalls. You may suggest visiting a merchant or resting.
+
 Quests: the main quest ("${MAIN_QUEST_ID}") is completed by any one of its paths. When a person here asks the Character for help and the Character agrees, take on a side quest with create_entity (kind quest): its giver, 1 to 3 objectives and a tier sized to the task; the engine sets its reward. Report progress with update_quest: completeObjective or addObjective as things happen, status Completed once it is truly done (never in the action that took it on) and Failed once it can no longer be done; a finished quest never changes again. To complete the main quest, give the pathId that did it. When something makes one of its paths impossible (the person it relies on is dead, the means destroyed), add update_quest with blockPath; the main quest is never simply Failed.`;
+
+const REST = `The Character rests here; the engine has already restored their health and Resource and taken any payment for lodging. Describe the rest and waking in one short paragraph without stating numbers, give 2 to 4 suggested actions for afterwards, and propose no tool calls.`;
 
 const ROUND = `Describe this Combat Round in one vivid paragraph, true to every line of the engine's ledger and in its order, without stating the numbers. Propose no tool calls: the engine has already applied everything. If the Combat has ended, close it and give 2 to 4 suggested actions for afterwards; otherwise give any 2 suggestions, which are not shown.`;
 
@@ -76,6 +80,7 @@ export function buildPrompt({
       `${playerAction.source === 'custom' ? 'In their own words' : 'Chosen from your suggestions'}: ${playerAction.text}`,
     ),
   ];
+  if (playerAction.source === 'rest') sections.push(section('Rest', REST));
   if (skillCheck) sections.push(section('Skill Check result', `${describeCheck(skillCheck)}\n\n${OUTCOME}`));
   if (combatRound) {
     const ended = combatRound.outcome ? `\nThe Combat ended in ${ENDED[combatRound.outcome]}.` : '';
@@ -96,10 +101,10 @@ const GENERATION_SYSTEM = `You are the Narrator of a single-player fantasy role-
 
 const GENERATION_TASKS: Record<GenerationStep, string> = {
   world:
-    'Write the title and premise, and map 3 to 8 locations. Give each a short id and list the ids it connects to; travel works both ways. Every location must be reachable from the starting location. Mark at least one place where the Character could rest, such as an inn or shrine, as safe.',
+    'Write the title and premise, and map 3 to 8 locations. Give each a short id and list the ids it connects to; travel works both ways. Every location must be reachable from the starting location. Mark at least one place where the Character could rest, such as an inn or shrine, as safe, and mark any inn as an inn.',
   quest:
     'Write the main quest with 2 to 4 distinct paths to complete it, suited to different approaches such as force, guile or diplomacy. Then write the boss and place it at one of the locations by id.',
-  npcs: 'Cast 2 to 6 Significant NPCs, each placed at one of the locations by id, with the ids of any allies among them who would avenge them. At least one should know something that leads toward the main quest.',
+  npcs: 'Cast 2 to 6 Significant NPCs, each placed at one of the locations by id, with the ids of any allies among them who would avenge them. At least one should know something that leads toward the main quest, and at least one should be a merchant.',
   opening:
     'Write the opening page: the Character arrives at the starting location and first senses the premise. Use the start_scene tool call to give the first Scene a title. A classification is not needed.',
 };
@@ -120,7 +125,7 @@ function snapshot(state: AdventureState) {
   return {
     title: state.title,
     premise: state.world.premise,
-    location: { name: here.name, description: here.description, safe: here.safe },
+    location: { name: here.name, description: here.description, safe: here.safe, inn: !!here.inn },
     exits: here.connections.map((id) => {
       const { name, discovered } = locations.find((l) => l.id === id)!;
       return { id, name, discovered };
@@ -128,10 +133,34 @@ function snapshot(state: AdventureState) {
     // Only what they would know and remember; allies are revealed by the engine's reaction to a killing.
     peopleHere: npcs
       .filter((n) => n.locationId === here.id)
-      .map(({ id, name, description, role, personality, motivations, knowledge, relationship, memories, alive }) =>
-        alive
-          ? { id, name, description, role, personality, motivations, knowledge, relationship, memories }
-          : { id, name, dead: true },
+      .map(
+        ({
+          id,
+          name,
+          description,
+          role,
+          personality,
+          motivations,
+          knowledge,
+          relationship,
+          memories,
+          alive,
+          merchant,
+        }) =>
+          alive
+            ? {
+                id,
+                name,
+                description,
+                role,
+                personality,
+                motivations,
+                knowledge,
+                relationship,
+                memories,
+                merchant: !!merchant,
+              }
+            : { id, name, dead: true },
       ),
     enemiesHere: state.world.enemies
       .filter((e) => e.locationId === here.id)

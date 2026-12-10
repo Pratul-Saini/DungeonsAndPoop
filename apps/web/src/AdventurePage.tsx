@@ -9,6 +9,7 @@ import type {
   SkillCheckView,
 } from '@dap/server/api';
 import { getAdventure, markDrawerOpened, submitDirectCommand, submitPlayerAction } from './api.ts';
+import { TradeSpread } from './Trade.tsx';
 import { DiceLedger } from './DiceLedger.tsx';
 import { CombatSpread } from './Combat.tsx';
 import { Drawers, RunningStats } from './Drawers.tsx';
@@ -41,6 +42,7 @@ export function AdventurePage({ id }: { id: string }) {
   const [custom, setCustom] = useState('');
   // The round count of a won or escaped Combat the Player has turned the page on.
   const [leftCombat, setLeftCombat] = useState<number | null>(null);
+  const [tradingWith, setTradingWith] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -76,6 +78,8 @@ export function AdventurePage({ id }: { id: string }) {
   if (!adventure) return <div className="book">{error && <p className="slip">{error}</p>}</div>;
 
   const firstName = adventure.character.name.split(' ')[0];
+  // Closes by itself once the merchant is no longer here.
+  const trade = adventure.merchants.find((m) => m.merchant.id === tradingWith);
   const act = async (pending: { text: string; source: Source }, request: Parameters<typeof submitPlayerAction>[1]) => {
     if (busy) return;
     setBusy(true);
@@ -203,6 +207,19 @@ export function AdventurePage({ id }: { id: string }) {
                 Do it ➝
               </button>
             </form>
+            <div className="choices-extra">
+              {adventure.rest && (
+                <button disabled={busy} onClick={() => act({ text: 'Rest', source: 'rest' }, { kind: 'rest' })}>
+                  Rest{adventure.rest.lodging ? ` (${adventure.rest.lodging} crowns lodging)` : ''}
+                </button>
+              )}
+              {adventure.merchants.map((m) => (
+                <button key={m.merchant.id} disabled={busy} onClick={() => setTradingWith(m.merchant.id)}>
+                  Trade with {m.merchant.name}
+                </button>
+              ))}
+            </div>
+            {trade && <TradeSpread trade={trade} onCommand={command} onClose={() => setTradingWith(null)} />}
             {error && <p className="slip">{error}</p>}
           </section>
           <div ref={endRef} />

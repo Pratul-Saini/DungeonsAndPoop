@@ -9,6 +9,7 @@ import {
   createCharacter,
   inCombat,
   openDrawer,
+  restErrors,
   type AdventureState,
   type Dice,
   type PlayerAction,
@@ -32,6 +33,7 @@ import {
   generateAdventure,
   takeCombatRound,
   takePlayerAction,
+  takeRest,
   toSummary,
   toView,
 } from './gameLoop.ts';
@@ -207,6 +209,7 @@ function startAction(
   deps: Required<Pick<AppOptions, 'narrator' | 'store' | 'dice'>>,
 ): Take | undefined {
   if (request.kind === 'combat') return (adventure, emit) => takeCombatRound(adventure, request.choice, deps, emit);
+  if (request.kind === 'rest') return (adventure, emit) => takeRest(adventure, deps, emit);
   const playerAction = toPlayerAction(request, state);
   return playerAction && ((adventure, emit) => takePlayerAction(adventure, playerAction, deps, emit));
 }
@@ -215,6 +218,7 @@ function startAction(
 function refusalOf(request: PlayerActionRequest, state: AdventureState): string | undefined {
   if (state.ending) return ENDED;
   if (request.kind === 'combat') return combatChoiceErrors(state, request.choice)[0];
+  if (request.kind === 'rest') return restErrors(state)[0];
   // A custom action is the one way off the menu, and it takes the Character's turn.
   if (inCombat(state) && request.kind !== 'custom')
     return 'You are in the middle of a Combat: choose from its menu, or try something of your own';
@@ -222,7 +226,7 @@ function refusalOf(request: PlayerActionRequest, state: AdventureState): string 
 }
 
 function toPlayerAction(
-  request: Exclude<PlayerActionRequest, { kind: 'combat' }>,
+  request: Exclude<PlayerActionRequest, { kind: 'combat' | 'rest' }>,
   state: AdventureState,
 ): PlayerAction | undefined {
   if (request.kind === 'custom') return { text: request.text, source: 'custom' };

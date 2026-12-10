@@ -90,6 +90,7 @@ const entityIdentitySchema = z.discriminatedUnion('kind', [
       personality: z.string().max(200),
       motivations: z.string().max(200),
       knowledge: z.string().max(300),
+      merchant: z.boolean().optional().describe('True if they sell wares to the Character.'),
     })
     .describe('Someone met here for the first time, such as a tavern patron who could give a side quest.'),
   z

@@ -2,6 +2,7 @@ import type { AdventureState, World } from './adventure.ts';
 import type { Character } from './character.ts';
 import { BALANCE } from './rulebook.ts';
 import { mainQuest } from './quests.ts';
+import { stockMerchant } from './trade.ts';
 
 // Identity only (ADR-0002): the Narrator writes no numbers here; the engine derives them in beginAdventure.
 export interface SkeletonLocation {
@@ -9,6 +10,8 @@ export interface SkeletonLocation {
   name: string;
   description: string;
   safe: boolean;
+  // An inn charges for lodging; it must also be safe.
+  inn?: boolean;
   connections: string[];
 }
 
@@ -39,6 +42,8 @@ export interface SignificantNpc {
   motivations: string;
   knowledge: string;
   locationId: string;
+  // A merchant trades with the Character from stock the engine sets.
+  merchant?: boolean;
   // Ids of the Significant NPCs who would avenge them; alliances hold both ways.
   allies?: string[];
 }
@@ -81,6 +86,9 @@ export function worldErrors({ startingLocationId, locations }: SkeletonWorld): s
     }
   }
   if (!locations.some((l) => l.safe)) errors.push('At least one location must be a Safe Location.');
+  for (const l of locations) {
+    if (l.inn && !l.safe) errors.push(`${l.name} is an inn, so it must also be safe.`);
+  }
   return errors;
 }
 
@@ -136,13 +144,11 @@ export function beginAdventure(character: Character, skeleton: AdventureSkeleton
     })),
     quests: [mainQuest(skeleton.mainQuest)],
     boss: { ...skeleton.boss, level: BALANCE.bossLevel },
-    npcs: skeleton.significantNpcs.map((npc) => ({
-      ...npc,
-      relationship: 'Neutral',
-      memories: [],
-      alive: true,
-      met: npc.locationId === skeleton.startingLocationId,
-    })),
+    npcs: skeleton.significantNpcs.map((npc) => {
+      const met = npc.locationId === skeleton.startingLocationId;
+      const placed = { ...npc, relationship: 'Neutral' as const, memories: [], alive: true, met };
+      return met ? stockMerchant(placed, character.level) : placed;
+    }),
     enemies: [],
     containers: [],
   };
