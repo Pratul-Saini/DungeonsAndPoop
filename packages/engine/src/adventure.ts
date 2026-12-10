@@ -15,6 +15,7 @@ import { settleRetryLocks, type RetryLock } from './retryLocks.ts';
 import type { RolledSkillCheck } from './skillCheck.ts';
 import { travelErrors } from './travel.ts';
 import { applyNpcCall, meetPresentNpcs } from './npcs.ts';
+import { combatChoiceErrors, describeCombatChoice, resolveRound, startCombat, type Combat, type CombatChoice } from './combat.ts';
 
 export type ActionSource = 'suggested' | 'custom' | 'combat';
 
@@ -59,7 +60,8 @@ export type NarratorToolCall =
   | { tool: 'propose_reward'; tier: RewardTier; reason: string }
   | { tool: 'shift_relationship'; npcId: string; step: 1 | -1; reason: string }
   | { tool: 'record_npc_memory'; npcId: string; text: string }
-  | { tool: 'kill_npc'; npcId: string; reason: string };
+  | { tool: 'kill_npc'; npcId: string; reason: string }
+  | { tool: 'start_combat'; enemyIds: string[] };
 
 export interface Location extends Omit<SkeletonLocation, 'connections'> {
   connections: string[];
@@ -97,7 +99,12 @@ export interface AdventureState {
   chronicle: string[];
   // Drawers whose contents changed since the Player last opened them.
   changedDrawers: Drawer[];
+  combat?: Combat;
+  // Set once the Adventure is over; nothing more can be done in it.
+  ending?: Ending;
 }
+
+export type Ending = 'Defeat';
 
 export type Command =
   | {
@@ -109,6 +116,13 @@ export type Command =
       classification?: Classification;
       // The first Narrator response, which led up to the Skill Check rolled before this narration.
       skillCheck?: { leadIn: string; leadInToolCalls?: NarratorToolCall[]; check: RolledSkillCheck };
+    }
+  // The Round is resolved by the engine; the Narrator only describes it.
+  | {
+      type: 'resolveCombatRound';
+      choice: CombatChoice;
+      narration: string;
+      suggestedActions: SuggestedAction[];
     }
   // The action is not used up, but a failed roll the Player has already seen still stands.
   | { type: 'abandonPlayerAction'; rolledCheck?: RolledSkillCheck }
@@ -124,6 +138,8 @@ export type AdventureEvent =
   | { type: 'sceneStarted'; title: string }
   | { type: 'narrated'; text: string; refusal?: boolean }
   | { type: 'skillChecked'; check: RolledSkillCheck }
+  | { type: 'combatStarted'; enemies: string[] }
+  | { type: 'roundResolved'; round: number; results: string[] }
   // Entered after the narration, so numbers never contradict text still being read.
   | { type: 'stateChanged'; changes: string[] };
 
@@ -135,6 +151,8 @@ export interface ApplyResult {
 export function apply(state: AdventureState, command: Command): ApplyResult {
   switch (command.type) {
     case 'resolvePlayerAction': {
+      // A finished Combat stays on show only until the Character moves on.
+      if (state.combat?.outcome) state = { ...state, combat: undefined };
       const acted: AdventureEvent = { type: 'playerActed', text: command.action.text, source: command.action.source };
       if (command.classification === 'impossible') {
         return { state, events: [acted, { type: 'narrated', text: command.narration, refusal: true }] };
@@ -162,6 +180,25 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
           ...outcome.events,
           { type: 'narrated', text: command.narration },
           ...(changes.length ? [{ type: 'stateChanged' as const, changes }] : []),
+        ],
+      };
+    }
+    case 'resolveCombatRound': {
+      // The game loop refuses an invalid choice before calling the Narrator, so reaching here with one is a bug.
+      const [error] = combatChoiceErrors(state, command.choice);
+      if (error) throw new Error(error);
+      const resolved = resolveRound(state, command.choice);
+      const rewards = resolved.state.combat?.rewards ?? [];
+      const next = settleRetryLocks({ ...resolved.state, suggestedActions: command.suggestedActions });
+      return {
+        state: markChangedDrawers(state, next),
+        events: [
+          { type: 'playerActed', text: describeCombatChoice(state, command.choice), source: 'combat' },
+          { type: 'narrated', text: command.narration },
+          { type: 'roundResolved', round: resolved.round, results: resolved.results },
+          ...(rewards.length ? [{ type: 'stateChanged' as const, changes: rewards }] : []),
+          // Ending a Combat opens a Scene; a Defeat ends the Adventure instead.
+          ...(resolved.outcome === 'victory' ? [{ type: 'sceneStarted' as const, title: `After the Combat at ${currentLocation(state).name}` }] : []),
         ],
       };
     }
@@ -241,6 +278,8 @@ function applyToolCall(state: AdventureState, call: NarratorToolCall): Applied {
     case 'record_npc_memory':
     case 'kill_npc':
       return { ...applyNpcCall(state, call), events: [] };
+    case 'start_combat':
+      return { ...startCombat(state, call), changes: [] };
     case 'propose_consequence': {
       const note = `A ${call.tier} ${call.kind}: ${call.reason}`;
       const noted = addToChronicle(state, `${note}.`);
@@ -260,7 +299,7 @@ function chronicleCheck(state: AdventureState, { degree, attribute, targetId, re
   return addToChronicle(state, `${/^[AEIOU]/.test(degree) ? 'An' : 'A'} ${degree} on ${attribute} against "${targetId}"${reason ? ` (${reason})` : ''}.`);
 }
 
-function describeChanges(before: Character, after: Character): string[] {
+export function describeChanges(before: Character, after: Character): string[] {
   const numbers: [string, number, number][] = [
     ['Level', before.level, after.level],
     ['Health', before.health, after.health],

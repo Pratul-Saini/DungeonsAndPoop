@@ -2,6 +2,7 @@ import { addToChronicle, currentLocation, type AdventureState, type NarratorTool
 import { unequipped, useOne } from './directCommands.ts';
 import {
   allowedRarities,
+  attributeModifier,
   BALANCE,
   ENEMY_TYPES,
   REWARD_TIERS,
@@ -16,6 +17,7 @@ import {
 } from './rulebook.ts';
 import type { SignificantNpc } from './skeleton.ts';
 import { npcCallErrors } from './npcs.ts';
+import { startCombatErrors } from './combat.ts';
 import { succeeded, type RolledSkillCheck } from './skillCheck.ts';
 
 // Identity only (ADR-0002): the engine sets every number, quantity included.
@@ -54,6 +56,7 @@ export interface EnemyStats {
   attackDamage: number;
   physicalDefense: number;
   magicalDefense: number;
+  dexterity: number;
   initiative: number;
 }
 
@@ -67,7 +70,8 @@ export function enemyStats({ type, level }: Pick<Enemy, 'type' | 'level'>): Enem
     attackDamage: base.damage + damage * above,
     physicalDefense: base.physicalDefense + Math.floor(above / 2),
     magicalDefense: base.magicalDefense + Math.floor(above / 2),
-    initiative: base.initiative,
+    dexterity: base.dexterity,
+    initiative: attributeModifier(base.dexterity),
   };
 }
 
@@ -88,6 +92,7 @@ export function contentErrors(state: AdventureState, toolCalls: NarratorToolCall
     errors.push('Open at most one new container per Player Action.');
   }
   errors.push(...npcCallErrors(state, toolCalls, check));
+  errors.push(...startCombatErrors(state, toolCalls));
   let current = state;
   for (const call of toolCalls) {
     if (call.tool === 'move_to') current = { ...current, locationId: call.locationId };
@@ -211,7 +216,7 @@ function toItem(identity: ItemIdentity): Item {
 }
 
 // Like consumables stack, as the starting potions do; equipment never does.
-function addItem(items: Item[], item: Item): Item[] {
+export function addItem(items: Item[], item: Item): Item[] {
   const same = items.find((i) => stacks(i, item));
   return same ? items.map((i) => (i === same ? { ...i, quantity: i.quantity + item.quantity } : i)) : [...items, item];
 }

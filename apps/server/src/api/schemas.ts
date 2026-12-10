@@ -7,6 +7,9 @@ import {
   DIFFICULTIES,
   DIRECT_COMMAND_TYPES,
   DRAWERS,
+  ENEMY_BEHAVIOURS,
+  ENEMY_STATES,
+  ENEMY_TYPES,
   RARITIES,
   RELATIONSHIPS,
   RESOURCES,
@@ -52,6 +55,9 @@ export const logEntrySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('action'), text: z.string(), source: z.enum(['suggested', 'custom', 'combat']) }),
   z.object({ kind: z.literal('skillCheck'), check: skillCheckSchema }),
   z.object({ kind: z.literal('stateChange'), changes: z.array(z.string()) }),
+  z.object({ kind: z.literal('combatStarted'), enemies: z.array(z.string()) }),
+  // The ruled ledger of one Combat Round, as the engine resolved it.
+  z.object({ kind: z.literal('round'), round: z.int(), events: z.array(z.string()) }),
 ]);
 export type LogEntry = z.infer<typeof logEntrySchema>;
 
@@ -154,6 +160,31 @@ export const personSchema = z.object({
 });
 export type PersonView = z.infer<typeof personSchema>;
 
+const combatOutcomeSchema = z.enum(['victory', 'defeat']);
+
+// Derived by the engine, so the UI holds no rules.
+export const combatViewSchema = z.object({
+  round: z.int(),
+  outcome: combatOutcomeSchema.optional(),
+  rewards: z.array(z.string()),
+  enemies: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      description: z.string(),
+      type: typeOf(ENEMY_TYPES),
+      behaviour: z.enum(ENEMY_BEHAVIOURS),
+      level: z.int(),
+      health: z.int(),
+      maxHealth: z.int(),
+      attackDamage: z.int(),
+      state: z.enum(ENEMY_STATES),
+    }),
+  ),
+  turnOrder: z.array(z.object({ id: z.string(), name: z.string(), initiative: z.int(), isCharacter: z.boolean() })),
+});
+export type CombatView = z.infer<typeof combatViewSchema>;
+
 export const adventureViewSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -165,6 +196,8 @@ export const adventureViewSchema = z.object({
   sheet: sheetSchema,
   changedDrawers: z.array(drawerSchema),
   suggestedActions: z.array(suggestedActionViewSchema),
+  combat: combatViewSchema.optional(),
+  ending: z.enum(['Defeat']).optional(),
   log: z.array(logEntrySchema),
 });
 export type AdventureView = z.infer<typeof adventureViewSchema>;
@@ -181,6 +214,13 @@ export type DirectCommandRequest = z.infer<typeof directCommandRequestSchema>;
 export const playerActionRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('custom'), text: z.string().trim().min(1).max(500) }),
   z.object({ kind: z.literal('suggested'), index: z.int().min(0) }),
+  z.object({
+    kind: z.literal('combat'),
+    choice: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('attack'), targetId: z.string().min(1) }),
+      z.object({ type: z.literal('defend') }),
+    ]),
+  }),
 ]);
 export type PlayerActionRequest = z.infer<typeof playerActionRequestSchema>;
 

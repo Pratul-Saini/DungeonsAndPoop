@@ -184,9 +184,10 @@ describe('a created Enemy', () => {
     expect(enemyStats(state.world.enemies[0]!)).toEqual({
       behaviour: 'aggressive',
       maxHealth: 20,
-      attackDamage: 6,
+      attackDamage: 8,
       physicalDefense: 2,
       magicalDefense: 1,
+      dexterity: 5,
       initiative: 0,
     });
   });

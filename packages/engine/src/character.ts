@@ -108,7 +108,7 @@ export function characterSheet(character: Character): CharacterSheet {
     modifiers: Object.fromEntries(ATTRIBUTES.map((a) => [a, attributeModifier(attributes[a])])) as Record<Attribute, number>,
     xp: character.xp,
     xpToNextLevel: BALANCE.xpCurve[character.level],
-    attackDamage: Math.max(1, weapon.baseDamage + weaponBonus + attributeModifier(attributes[weapon.scaling])),
+    attackDamage: scaled(weapon.baseDamage + weaponBonus, attributeModifier(attributes[weapon.scaling])),
     physicalDefense: Math.max(0, armor.physicalDefense + armorBonus + attributeModifier(attributes.Constitution)),
     magicalDefense: Math.max(0, armor.magicalDefense + armorBonus + attributeModifier(attributes.Wisdom)),
     initiative: attributeModifier(attributes.Dexterity) + weapon.initiative + armor.initiative,
@@ -117,6 +117,12 @@ export function characterSheet(character: Character): CharacterSheet {
       ...(armorItem && { armor: armorItem.name }),
     },
   };
+}
+
+// base × scaling, in whole percent so equal inputs never round differently.
+function scaled(base: number, modifier: number): number {
+  const percent = 100 + Math.round(BALANCE.combat.scalingPerModifier * 100) * modifier;
+  return Math.max(BALANCE.combat.minDamage, Math.floor((base * percent) / 100));
 }
 
 export function maxHealth({ attributes, level }: Character): number {

@@ -31,7 +31,7 @@ export function Flash({ value }: { value: number | string }) {
   );
 }
 
-function Meter({ value, max, kind }: { value: number; max: number; kind: 'hp' | 'rp' | 'xp' }) {
+export function Meter({ value, max, kind }: { value: number; max: number; kind: 'hp' | 'rp' | 'xp' }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 100;
   return (
     <span className={`meter kind-${kind}`}>
@@ -40,7 +40,7 @@ function Meter({ value, max, kind }: { value: number; max: number; kind: 'hp' | 
   );
 }
 
-function Stat({ label, value, max, kind }: { label: string; value: number; max?: number; kind: 'hp' | 'rp' | 'xp' }) {
+export function Stat({ label, value, max, kind }: { label: string; value: number; max?: number; kind: 'hp' | 'rp' | 'xp' }) {
   return (
     <span className="stat">
       <span className="stat-k">{label}</span>

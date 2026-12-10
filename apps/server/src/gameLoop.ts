@@ -4,17 +4,22 @@ import {
   apply,
   beginAdventure,
   characterSheet,
+  combatView,
   contentErrors,
   currentLocation,
   isLocked,
   outcomeErrors,
+  resolveRound,
   rollSkillCheck,
   travelErrors,
   discoveredMap,
   peopleMet,
+  describeCombatChoice,
   type AdventureEvent,
   type AdventureSkeleton,
+  type AdventureState,
   type Character,
+  type CombatChoice,
   type Dice,
   type PlayerAction,
   type RolledSkillCheck,
@@ -152,10 +157,48 @@ export async function takePlayerAction(
     classification: first.classification,
     ...(skillCheck && { skillCheck }),
   });
+  commit(adventure, state, events, store, emit);
+}
+
+export const ROUND_ONLY_DESCRIBED = 'A Combat Round is only described: propose no tool calls, the engine has applied everything.';
+
+// The engine resolves the Round first, so the Narrator's one call (ADR-0003) only describes it.
+export async function takeCombatRound(
+  adventure: StoredAdventure,
+  choice: CombatChoice,
+  { narrator, store }: { narrator: NarratorModel; store: AdventureStore },
+  emit: (event: PlayerActionEvent) => void,
+): Promise<void> {
+  const { round, results, outcome } = resolveRound(adventure.state, choice);
+  const request: NarratorRequest = {
+    adventure: adventure.state,
+    recentExchanges: recentExchanges(adventure.log),
+    playerAction: { text: describeCombatChoice(adventure.state, choice), source: 'combat' },
+    combatRound: { round, results, ...(outcome && { outcome }) },
+  };
+  const described = await narrate(request, narrator, emit, (r) => (r.toolCalls.length ? [ROUND_ONLY_DESCRIBED] : []));
+  if (!described) return emit({ type: 'error', message: ACTION_NOT_USED_UP, actionConsumed: false });
+
+  emit({ type: 'narratorStatus', status: 'enteringChanges' });
+  const { state, events } = apply(adventure.state, {
+    type: 'resolveCombatRound',
+    choice,
+    narration: described.narration,
+    suggestedActions: described.suggestedActions,
+  });
+  commit(adventure, state, events, store, emit);
+}
+
+function commit(
+  adventure: StoredAdventure,
+  state: AdventureState,
+  events: AdventureEvent[],
+  store: AdventureStore,
+  emit: (event: PlayerActionEvent) => void,
+): void {
   const entries = events.map(toLogEntry);
   store.save(adventure.id, state, entries);
   const next = { ...adventure, state, log: [...adventure.log, ...entries] };
-
   for (const entry of entries) emit({ type: 'logEntry', entry });
   emit({ type: 'stateApplied', adventure: toView(next) });
 }
@@ -233,6 +276,7 @@ function describeIssues(error: ZodError): string[] {
 }
 
 export function toView({ id, state, log }: StoredAdventure): AdventureView {
+  const combat = combatView(state);
   return {
     id,
     title: state.title,
@@ -244,6 +288,8 @@ export function toView({ id, state, log }: StoredAdventure): AdventureView {
     chronicle: state.chronicle,
     changedDrawers: state.changedDrawers,
     suggestedActions: state.suggestedActions,
+    ...(combat && { combat }),
+    ...(state.ending && { ending: state.ending }),
     log,
   };
 }
@@ -271,5 +317,9 @@ function toLogEntry(event: AdventureEvent): LogEntry {
       return { kind: 'skillCheck', check: event.check };
     case 'stateChanged':
       return { kind: 'stateChange', changes: event.changes };
+    case 'combatStarted':
+      return { kind: 'combatStarted', enemies: event.enemies };
+    case 'roundResolved':
+      return { kind: 'round', round: event.round, events: event.results };
   }
 }

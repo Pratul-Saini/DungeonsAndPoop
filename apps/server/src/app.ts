@@ -3,7 +3,16 @@ import { PassThrough } from 'node:stream';
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { applyDirectCommand, createCharacter, openDrawer, type AdventureState, type Dice, type PlayerAction } from '@dap/engine';
+import {
+  applyDirectCommand,
+  combatChoiceErrors,
+  createCharacter,
+  inCombat,
+  openDrawer,
+  type AdventureState,
+  type Dice,
+  type PlayerAction,
+} from '@dap/engine';
 import type { FastifyReply } from 'fastify';
 import {
   adventureParamsSchema,
@@ -21,12 +30,13 @@ import {
   ACTION_NOT_USED_UP,
   GENERATION_FAILED,
   generateAdventure,
+  takeCombatRound,
   takePlayerAction,
   toSummary,
   toView,
 } from './gameLoop.ts';
 import type { NarratorModel } from './narrator/model.ts';
-import type { AdventureStore } from './store.ts';
+import type { AdventureStore, StoredAdventure } from './store.ts';
 
 export interface AppOptions {
   narrator: NarratorModel;
@@ -103,13 +113,14 @@ export function buildApp({ narrator, store, dice = d20, logger = false }: AppOpt
       if (actionsInFlight.has(id)) {
         return reply.code(409).send({ message: 'The Narrator is still working on your last action' });
       }
-      const playerAction = toPlayerAction(req.body, adventure.state);
-      if (!playerAction) return reply.code(409).send({ message: 'That choice is no longer on offer' });
+      const refused = refusalOf(req.body, adventure.state);
+      if (refused) return reply.code(409).send({ message: refused });
+      const take = startAction(req.body, adventure.state, { narrator, store, dice });
+      if (!take) return reply.code(409).send({ message: 'That choice is no longer on offer' });
       actionsInFlight.add(id);
 
       const { stream, emit } = eventStream<PlayerActionEvent>();
-
-      takePlayerAction(adventure, playerAction, { narrator, store, dice }, emit)
+      take(adventure, emit)
         .catch((err: unknown) => {
           req.log.error(err, 'Player Action failed');
           emit({ type: 'error', message: ACTION_NOT_USED_UP, actionConsumed: false });
@@ -145,6 +156,8 @@ export function buildApp({ narrator, store, dice = d20, logger = false }: AppOpt
       const { id } = req.params;
       const adventure = idleAdventure(id, reply);
       if (!adventure) return reply;
+      if (adventure.state.ending) return reply.code(409).send({ message: ENDED });
+      if (inCombat(adventure.state)) return reply.code(409).send({ message: 'Not during a Combat' });
       const result = applyDirectCommand(adventure.state, req.body);
       if (!result.ok) return reply.code(400).send({ message: result.error });
       store.save(id, result.state);
@@ -177,7 +190,26 @@ function eventStream<E extends { type: string }>() {
 const sendStream = (reply: FastifyReply, stream: PassThrough) =>
   reply.header('content-type', 'text/event-stream').header('cache-control', 'no-cache').send(stream);
 
-function toPlayerAction(request: PlayerActionRequest, state: AdventureState): PlayerAction | undefined {
+const ENDED = 'This Adventure has ended';
+
+type Take = (adventure: StoredAdventure, emit: (event: PlayerActionEvent) => void) => Promise<void>;
+
+// Undefined when the request names a suggestion no longer on offer.
+function startAction(request: PlayerActionRequest, state: AdventureState, deps: Required<Pick<AppOptions, 'narrator' | 'store' | 'dice'>>): Take | undefined {
+  if (request.kind === 'combat') return (adventure, emit) => takeCombatRound(adventure, request.choice, deps, emit);
+  const playerAction = toPlayerAction(request, state);
+  return playerAction && ((adventure, emit) => takePlayerAction(adventure, playerAction, deps, emit));
+}
+
+// Combat holds the Player to its menu until it ends.
+function refusalOf(request: PlayerActionRequest, state: AdventureState): string | undefined {
+  if (state.ending) return ENDED;
+  if (request.kind === 'combat') return combatChoiceErrors(state, request.choice)[0];
+  if (inCombat(state)) return 'You are in the middle of a Combat: choose from its menu';
+  return undefined;
+}
+
+function toPlayerAction(request: Exclude<PlayerActionRequest, { kind: 'combat' }>, state: AdventureState): PlayerAction | undefined {
   if (request.kind === 'custom') return { text: request.text, source: 'custom' };
   const suggestion = state.suggestedActions[request.index];
   if (!suggestion || suggestion.locked) return undefined;

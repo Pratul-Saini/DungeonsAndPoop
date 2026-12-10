@@ -31,6 +31,18 @@ export const BALANCE = {
   // Enemy level relative to the Character's; only the boss reaches bossLevel.
   enemyTierOffset: { weak: -1, standard: 0, strong: 1 },
   enemyPerLevel: { health: 4, damage: 1 },
+  combat: {
+    // Each point of attribute modifier adds this share of a weapon's damage.
+    scalingPerModifier: 0.2,
+    minDamage: 1,
+    // Multiplier on damage taken by anyone who defends that Round.
+    defend: 0.5,
+    // Defensive Enemies guard, and cowardly ones flee, at or below this share of their health.
+    retreatAt: 0.5,
+    // Paid per level of each defeated Enemy.
+    xpPerEnemyLevel: 20,
+    crownsPerEnemyLevel: 4,
+  },
 } as const;
 
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'] as const;
@@ -60,16 +72,18 @@ export interface EnemyType {
   damage: number;
   physicalDefense: number;
   magicalDefense: number;
-  initiative: number;
+  dexterity: number;
+  // What a defeated one leaves behind, if anything.
+  drop: ConsumableTypeName | null;
 }
 
 // Level-1 stat blocks; the Narrator dresses them as anything from wolves to cultists.
 export const ENEMY_TYPES = {
-  Brute: { behaviour: 'aggressive', health: 12, damage: 4, physicalDefense: 1, magicalDefense: 0, initiative: 0 },
-  Guardian: { behaviour: 'defensive', health: 14, damage: 3, physicalDefense: 3, magicalDefense: 1, initiative: -1 },
-  Schemer: { behaviour: 'intelligent', health: 9, damage: 3, physicalDefense: 1, magicalDefense: 2, initiative: 1 },
-  Skulker: { behaviour: 'cowardly', health: 8, damage: 3, physicalDefense: 0, magicalDefense: 0, initiative: 2 },
-  Mender: { behaviour: 'support', health: 9, damage: 2, physicalDefense: 0, magicalDefense: 3, initiative: 0 },
+  Brute: { behaviour: 'aggressive', health: 12, damage: 6, physicalDefense: 1, magicalDefense: 0, dexterity: 5, drop: 'Healing Potion' },
+  Guardian: { behaviour: 'defensive', health: 14, damage: 5, physicalDefense: 3, magicalDefense: 1, dexterity: 4, drop: null },
+  Schemer: { behaviour: 'intelligent', health: 9, damage: 5, physicalDefense: 1, magicalDefense: 2, dexterity: 6, drop: 'Restorative Tonic' },
+  Skulker: { behaviour: 'cowardly', health: 8, damage: 4, physicalDefense: 0, magicalDefense: 0, dexterity: 7, drop: null },
+  Mender: { behaviour: 'support', health: 9, damage: 3, physicalDefense: 0, magicalDefense: 3, dexterity: 5, drop: 'Elixir' },
 } as const satisfies Record<string, EnemyType>;
 export type EnemyTypeName = keyof typeof ENEMY_TYPES;
 

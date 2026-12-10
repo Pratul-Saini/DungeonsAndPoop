@@ -4,18 +4,18 @@ import type {
   AdventureView,
   DirectCommandRequest,
   DrawerName,
-  LogEntry,
   NarratorStatus,
   PlayerActionEvent,
   SkillCheckView,
 } from '@dap/server/api';
 import { getAdventure, markDrawerOpened, submitDirectCommand, submitPlayerAction } from './api.ts';
 import { DiceLedger } from './DiceLedger.tsx';
+import { CombatSpread } from './Combat.tsx';
 import { Drawers, RunningStats } from './Drawers.tsx';
+import { ActionLine, Log, type Source } from './Log.tsx';
 import { LIBRARY_HREF } from './routes.ts';
 
 const ROMAN = ['i', 'ii', 'iii', 'iv'];
-type Source = Extract<LogEntry, { kind: 'action' }>['source'];
 
 // What the Narrator has written so far: narration leading up to a Skill Check, the check, then the text after it.
 interface Draft {
@@ -39,6 +39,8 @@ export function AdventurePage({ id }: { id: string }) {
   const [pendingAction, setPendingAction] = useState<{ text: string; source: Source } | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [custom, setCustom] = useState('');
+  // The round count of a won Combat the Player has turned the page on.
+  const [leftCombat, setLeftCombat] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -118,6 +120,19 @@ export function AdventurePage({ id }: { id: string }) {
     }
   };
 
+  const live = (
+    <>
+      {pendingAction && <ActionLine {...pendingAction} />}
+      {draft.leadIn && <p className="p">{draft.leadIn}</p>}
+      {draft.check && <DiceLedger check={draft.check} live />}
+      {draft.text && <p className="p">{draft.text}</p>}
+      {busy && <p className="status">✒ {STATUS_TEXT[status]}</p>}
+    </>
+  );
+  const { combat } = adventure;
+  // A won Combat stays on the spread until the Player turns back; a Defeat never leaves it.
+  const onSpread = !!combat && !(combat.outcome === 'victory' && leftCombat === combat.round);
+
   return (
     <div className="book">
       <header className="runhead">
@@ -129,14 +144,21 @@ export function AdventurePage({ id }: { id: string }) {
         </span>
         <RunningStats adventure={adventure} />
       </header>
+      {onSpread ? (
+        <CombatSpread
+          adventure={adventure}
+          combat={combat}
+          busy={busy}
+          live={live}
+          error={error}
+          onChoose={(choice, text) => act({ text, source: 'combat' }, { kind: 'combat', choice })}
+          onLeave={() => setLeftCombat(combat.round)}
+        />
+      ) : (
       <article className="page">
         <div className="prose">
           <Log log={adventure.log} />
-          {pendingAction && <ActionLine {...pendingAction} />}
-          {draft.leadIn && <p className="p">{draft.leadIn}</p>}
-          {draft.check && <DiceLedger check={draft.check} live />}
-          {draft.text && <p className="p">{draft.text}</p>}
-          {busy && <p className="status">✒ {STATUS_TEXT[status]}</p>}
+          {live}
         </div>
 
         <section className={`choices ${busy ? 'is-busy' : ''}`} aria-label="What will you do?">
@@ -174,64 +196,8 @@ export function AdventurePage({ id }: { id: string }) {
         </section>
         <div ref={endRef} />
       </article>
-      <Drawers adventure={adventure} busy={busy} onOpen={openDrawer} onCommand={command} />
+      )}
+      <Drawers adventure={adventure} busy={busy || (!!combat && !combat.outcome) || !!adventure.ending} onOpen={openDrawer} onCommand={command} />
     </div>
-  );
-}
-
-function Log({ log }: { log: LogEntry[] }) {
-  let sceneOpened = false;
-  return log.map((entry, i) => {
-    switch (entry.kind) {
-      case 'scene':
-        sceneOpened = true;
-        return (
-          <div key={i} className="chapter">
-            <h1 className="chapter-title">{entry.title}</h1>
-            <div className="fleuron">❦</div>
-          </div>
-        );
-      case 'narration': {
-        if (entry.refusal) {
-          return (
-            <div key={i} className="refusal">
-              <div className="refusal-cap">✠ The world will not have it · nothing has changed</div>
-              <p>{entry.text}</p>
-            </div>
-          );
-        }
-        const dropCap = sceneOpened;
-        sceneOpened = false;
-        return (
-          <p key={i} className={`p ${dropCap ? 'has-dropcap' : ''}`}>
-            {entry.text}
-          </p>
-        );
-      }
-      case 'action':
-        return <ActionLine key={i} text={entry.text} source={entry.source} />;
-      case 'skillCheck':
-        return <DiceLedger key={i} check={entry.check} />;
-      case 'stateChange':
-        return (
-          <div key={i} className="state-change">
-            <div className="state-change-cap">✒ Entered in your sheets</div>
-            <ul>
-              {entry.changes.map((change, j) => (
-                <li key={j}>{change}</li>
-              ))}
-            </ul>
-          </div>
-        );
-    }
-  });
-}
-
-function ActionLine({ text, source }: { text: string; source: Source }) {
-  return (
-    <p className="action">
-      <span className="action-dash">—</span> <em>{text}</em>
-      <span className="margin-note">{source === 'custom' ? 'in your own words' : 'your choice'}</span>
-    </p>
   );
 }

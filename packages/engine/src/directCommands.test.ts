@@ -24,9 +24,9 @@ describe('equipping', () => {
 
     const after = succeed(before, { type: 'equip', item: 'Longsword' });
 
-    // Wren's Dagger scales with Dexterity 8; a Sword scales with her Strength 4 and is slower.
-    expect(sheet(before)).toMatchObject({ attackDamage: 7, initiative: 4, equipped: { weapon: 'Dagger' } });
-    expect(sheet(after)).toMatchObject({ attackDamage: 5, initiative: 3, equipped: { weapon: 'Longsword' } });
+    // Wren's Dagger scales ×1.6 with Dexterity 8; a Sword scales ×0.8 with her Strength 4 and is slower.
+    expect(sheet(before)).toMatchObject({ attackDamage: 6, initiative: 4, equipped: { weapon: 'Dagger' } });
+    expect(sheet(after)).toMatchObject({ attackDamage: 4, initiative: 3, equipped: { weapon: 'Longsword' } });
     expect(after.character.inventory.filter((i) => i.kind === 'weapon' && i.equipped)).toHaveLength(1);
   });
 

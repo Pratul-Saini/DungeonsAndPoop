@@ -20,16 +20,33 @@ export function narratorFromEnv(env: NodeJS.ProcessEnv): NarratorModel {
 }
 
 const TRAVEL = 'Take a path onward';
+const FIGHT = 'Draw steel on whatever lurks here';
 
-// Offers a Skill Check and travel, so the dice ledger and the map can be played without spending quota.
+// Offers a Skill Check, travel and a fight, so the dice ledger, the map and Combat can be played without spending quota.
 function echoNarrator(): NarratorModel {
   const suggestedActions = [
     { label: 'Listen for the bell again' },
     { label: 'Force the chapel door', check: { targetId: 'chapel-door', attribute: 'Strength', difficulty: 'Hard' } },
     { label: TRAVEL },
+    { label: FIGHT },
   ];
   return new ScriptedNarrator(
-    ({ adventure, playerAction, skillCheck }) => {
+    ({ adventure, playerAction, skillCheck, combatRound }) => {
+      if (combatRound) {
+        const ended = combatRound.outcome ? ' The Combat is over.' : '';
+        return { narration: `Round ${combatRound.round}: ${combatRound.results.join(' ')}${ended}`, suggestedActions, toolCalls: [] };
+      }
+      if (playerAction.text === FIGHT) {
+        const id = `lurker-${adventure.world.enemies.length + 1}`;
+        return {
+          narration: 'Something heavy rises from the reeds, dripping and furious.',
+          suggestedActions,
+          toolCalls: [
+            { tool: 'create_entity', entity: { kind: 'enemy', id, name: 'Reed Lurker', description: 'Mud and teeth.', type: 'Brute', tier: 'weak' } },
+            { tool: 'start_combat', enemyIds: [id] },
+          ],
+        };
+      }
       if (skillCheck) {
         const fellShort = skillCheck.degree === 'Partial Success' || skillCheck.degree === 'Severe Failure';
         return {

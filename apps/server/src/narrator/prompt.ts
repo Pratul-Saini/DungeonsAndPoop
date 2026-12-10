@@ -1,4 +1,4 @@
-import { allowedRarities, BALANCE, currentLocation, type AdventureState, type SkillCheck } from '@dap/engine';
+import { allowedRarities, BALANCE, combatView, currentLocation, type AdventureState, type SkillCheck } from '@dap/engine';
 import type { GenerationStep, LogEntry } from '../api/schemas.ts';
 import type { GenerationRequest, NarratorRequest, RejectedResponse } from './model.ts';
 
@@ -27,11 +27,15 @@ New content: when the Character meets someone or something not yet in the state,
 
 People: voice each person in peopleHere true to their personality, motivations, Relationship and memories. When the Character does something a person would remember, add a record_npc_memory in their words. A Relationship moves with shift_relationship, at most one step per person per action: down whenever the Character gives them reason, but up only in the response that narrates a Skill Check that succeeded (persuading, helping, doing them a favour); flattery alone never earns it. A dead person can do nothing more. Kill a person with kill_npc only in the response narrating a Skill Check against them that succeeded; the engine turns witnesses and allies against the Character.
 
+Combat: when Combat breaks out, create any new Enemies with create_entity (kind enemy) and add one start_combat naming them; never start one if the Character could still talk, sneak or bargain their way out and has not chosen Combat. The engine then resolves each Round from the Player's choice and asks you only to describe it.
+
 Rewards: after a Skill Check that succeeded at overcoming a real challenge, you may add one propose_reward (${Object.entries(BALANCE.rewardCap).map(([difficulty, tier]) => `up to ${tier} for ${difficulty}`).join(', ')}) with its reason; the engine turns it into XP and crowns.`;
+
+const ROUND = `Describe this Combat Round in one vivid paragraph, true to every line of the engine's ledger and in its order, without stating the numbers. Propose no tool calls: the engine has already applied everything. If the Combat has ended, close it and give 2 to 4 suggested actions for afterwards; otherwise give any 2 suggestions, which are not shown.`;
 
 const OUTCOME = `Narrate how the attempt turns out, true to the Degree of Success: an Exceptional Success brings an extra benefit; a Partial Success succeeds at a cost; a Failure does not achieve what was intended; a Severe Failure fails and makes things worse. After a Partial Success or a Severe Failure you must add one propose_consequence (tier minor, moderate or major; kind harm, loss or complication) with its reason; you may add one after a Failure; never after a Success. Do not request another Skill Check, and do not state the numbers, which the Player has already seen.`;
 
-export function buildPrompt({ adventure, recentExchanges, playerAction, skillCheck, retry }: NarratorRequest): NarratorPrompt {
+export function buildPrompt({ adventure, recentExchanges, playerAction, skillCheck, combatRound, retry }: NarratorRequest): NarratorPrompt {
   const { chronicle } = adventure;
   const sections = [
     section('State', JSON.stringify(snapshot(adventure))),
@@ -43,6 +47,10 @@ export function buildPrompt({ adventure, recentExchanges, playerAction, skillChe
     ),
   ];
   if (skillCheck) sections.push(section('Skill Check result', `${describeCheck(skillCheck)}\n\n${OUTCOME}`));
+  if (combatRound) {
+    const ended = combatRound.outcome ? `\nThe Combat ended in ${combatRound.outcome === 'victory' ? 'victory' : "the Character's Defeat"}.` : '';
+    sections.push(section(`Combat Round ${combatRound.round}`, `${combatRound.results.map((r) => `- ${r}`).join('\n')}${ended}\n\n${ROUND}`));
+  }
   if (retry) sections.push(rejected(retry));
   return { system: SYSTEM, user: sections.join('\n\n') };
 }
@@ -88,7 +96,10 @@ function snapshot(state: AdventureState) {
       ),
     enemiesHere: state.world.enemies
       .filter((e) => e.locationId === here.id)
-      .map(({ id, name, description, type, level }) => ({ id, name, description, type, level })),
+      .map(({ id, name, description, type, level, health }) =>
+        health > 0 ? { id, name, description, type, level } : { id, name, defeated: true },
+      ),
+    combat: combatView(state),
     containersHere: state.world.containers.filter((c) => c.locationId === here.id).map(({ id, name, items }) => ({ id, name, items })),
     lootRarityLimit: allowedRarities(state.character.level, 'loot').at(-1),
     mainQuest,
@@ -120,6 +131,10 @@ function describeEntry(entry: LogEntry): string {
       return `[Skill Check: ${describeCheck(entry.check)}]`;
     case 'stateChange':
       return `[Changes: ${entry.changes.join('; ')}]`;
+    case 'combatStarted':
+      return `[Combat began against ${entry.enemies.join(', ')}]`;
+    case 'round':
+      return `[Round ${entry.round}: ${entry.events.join(' ')}]`;
   }
 }
 

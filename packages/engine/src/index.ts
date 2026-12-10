@@ -9,3 +9,4 @@ export * from './skeleton.ts';
 export * from './skillCheck.ts';
 export * from './travel.ts';
 export * from './npcs.ts';
+export * from './combat.ts';

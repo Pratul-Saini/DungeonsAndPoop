@@ -13,6 +13,7 @@ import {
   type AdventureSkeleton,
   type AdventureState,
   type Character,
+  type CombatOutcome,
   type PlayerAction,
   type RolledSkillCheck,
 } from '@dap/engine';
@@ -36,6 +37,8 @@ export interface NarratorRequest {
   playerAction: PlayerAction;
   // Present on the second call, once the Skill Check the first call requested has been rolled.
   skillCheck?: RolledSkillCheck;
+  // Present when describing a Combat Round the engine has already resolved.
+  combatRound?: { round: number; results: string[]; outcome?: CombatOutcome };
   retry?: RejectedResponse;
 }
 
@@ -154,6 +157,9 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
   z
     .object({ tool: z.literal('kill_npc'), npcId: id, reason: z.string().min(1).max(120) })
     .describe('A Significant NPC here dies, only after a Skill Check against them succeeded in this action. Witnesses and allies will react.'),
+  z
+    .object({ tool: z.literal('start_combat'), enemyIds: z.array(id).min(1).describe('Ids of Enemies here, created earlier if new.') })
+    .describe('Combat breaks out against Enemies here; the engine runs it Round by Round from the Player’s choices.'),
 ]);
 
 // narration comes first so a streaming adapter can emit it before the rest of the JSON arrives.
