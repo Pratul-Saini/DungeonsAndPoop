@@ -1,5 +1,12 @@
-import { apply, type AdventureEvent, type PlayerAction } from '@dap/engine';
-import type { AdventureView, LogEntry, PlayerActionEvent } from './api/schemas.ts';
+import { randomUUID } from 'node:crypto';
+import { apply, createCharacter, starterAdventure, type AdventureEvent, type PlayerAction } from '@dap/engine';
+import type {
+  AdventureSummary,
+  AdventureView,
+  CharacterCreationRequest,
+  LogEntry,
+  PlayerActionEvent,
+} from './api/schemas.ts';
 import type { ZodError } from 'zod';
 import {
   narratorResponseSchemaFor,
@@ -7,13 +14,35 @@ import {
   type NarratorRequest,
   type NarratorResponse,
 } from './narrator/model.ts';
-import type { AdventureStore, StoredAdventure } from './store.ts';
+import type { AdventureStore, LibraryEntry, StoredAdventure } from './store.ts';
 
 export const RECENT_EXCHANGES = 6;
 // ADR-0003: the call budget per Player Action, spent here on one retry.
 const MAX_NARRATOR_CALLS = 2;
 
 export const ACTION_NOT_USED_UP = 'The Narrator lost the thread. Your action was not used up.';
+
+export type StartAdventureResult = { ok: true; adventure: AdventureView } | { ok: false; errors: string[] };
+
+// Uses the hardcoded starter world until Adventure Skeleton generation lands.
+export function startAdventure(creation: CharacterCreationRequest, store: AdventureStore): StartAdventureResult {
+  const created = createCharacter(creation);
+  if (!created.ok) return created;
+  const state = starterAdventure(created.character);
+  const adventure: StoredAdventure = {
+    id: randomUUID(),
+    state,
+    log: [
+      { kind: 'scene', title: 'The Toll at Dusk' },
+      {
+        kind: 'narration',
+        text: `Fog rolls off the marsh as ${state.character.name} reaches ${state.location}. Somewhere beneath the water, a bell tolls that no one has rung in forty years.`,
+      },
+    ],
+  };
+  store.create(adventure);
+  return { ok: true, adventure: toView(adventure) };
+}
 
 export async function takePlayerAction(
   adventure: StoredAdventure,
@@ -85,6 +114,11 @@ export function toView({ id, state, log }: StoredAdventure): AdventureView {
     suggestedActions: state.suggestedActions,
     log,
   };
+}
+
+export function toSummary({ id, state, lastPlayedAt }: LibraryEntry): AdventureSummary {
+  const { name, class: className, level } = state.character;
+  return { id, title: state.title, character: { name, class: className, level }, location: state.location, lastPlayedAt };
 }
 
 function toLogEntry(event: AdventureEvent): LogEntry {

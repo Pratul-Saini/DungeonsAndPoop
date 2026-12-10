@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { apply, starterAdventure } from './index.ts';
+import { apply, CLASSES, createCharacter, starterAdventure } from './index.ts';
+
+const created = createCharacter({
+  name: 'Wren Ashdown',
+  description: '',
+  background: '',
+  class: 'Rogue',
+  attributes: CLASSES.Rogue.recommendedSpread,
+});
+if (!created.ok) throw new Error(created.errors.join('\n'));
+const adventure = () => starterAdventure(created.character);
 
 describe('resolving a custom Player Action', () => {
   it('records the action, then any new Scene, then the narration, and adopts the new suggested actions', () => {
-    const before = starterAdventure();
+    const before = adventure();
 
     const { state, events } = apply(before, {
       type: 'resolvePlayerAction',
@@ -25,7 +35,7 @@ describe('resolving a custom Player Action', () => {
 
 describe('resolving an impossible custom Player Action', () => {
   it('records an in-world refusal and changes nothing, ignoring any proposed changes', () => {
-    const before = starterAdventure();
+    const before = adventure();
 
     const { state, events } = apply(before, {
       type: 'resolvePlayerAction',

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { starterAdventure, type AdventureState } from '@dap/engine';
+import type { AdventureState } from '@dap/engine';
 import type { LogEntry } from './api/schemas.ts';
 
 export interface StoredAdventure {
@@ -10,7 +10,11 @@ export interface StoredAdventure {
   log: LogEntry[];
 }
 
-export const STARTER_ADVENTURE_ID = 'starter';
+export interface LibraryEntry {
+  id: string;
+  state: AdventureState;
+  lastPlayedAt: string;
+}
 
 // DatabaseSync creates a missing file but not a missing folder.
 export function openDatabase(path: string): DatabaseSync {
@@ -19,13 +23,20 @@ export function openDatabase(path: string): DatabaseSync {
 }
 
 export class AdventureStore {
-  constructor(private readonly db: DatabaseSync) {
+  private readonly now: () => Date;
+
+  constructor(
+    private readonly db: DatabaseSync,
+    { now = () => new Date() }: { now?: () => Date } = {},
+  ) {
+    this.now = now;
     // skeleton stays NULL until Adventure Skeleton generation lands.
     db.exec(`
       CREATE TABLE IF NOT EXISTS adventures (
         id TEXT PRIMARY KEY,
         state TEXT NOT NULL,
-        skeleton TEXT
+        skeleton TEXT,
+        last_played_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS log_entries (
         adventure_id TEXT NOT NULL REFERENCES adventures(id),
@@ -34,7 +45,6 @@ export class AdventureStore {
         PRIMARY KEY (adventure_id, seq)
       );
     `);
-    if (!this.get(STARTER_ADVENTURE_ID)) this.create(seedStarter());
   }
 
   get(id: string): StoredAdventure | undefined {
@@ -46,9 +56,18 @@ export class AdventureStore {
     return { id, state: JSON.parse(row.state), log: log.map((r) => JSON.parse(r.entry)) };
   }
 
+  list(): LibraryEntry[] {
+    const rows = this.db
+      .prepare('SELECT id, state, last_played_at FROM adventures ORDER BY last_played_at DESC, rowid DESC')
+      .all() as { id: string; state: string; last_played_at: string }[];
+    return rows.map((r) => ({ id: r.id, state: JSON.parse(r.state), lastPlayedAt: r.last_played_at }));
+  }
+
   create({ id, state, log }: StoredAdventure): void {
     this.transaction(() => {
-      this.db.prepare('INSERT INTO adventures (id, state) VALUES (?, ?)').run(id, JSON.stringify(state));
+      this.db
+        .prepare('INSERT INTO adventures (id, state, last_played_at) VALUES (?, ?, ?)')
+        .run(id, JSON.stringify(state), this.now().toISOString());
       this.appendLog(id, 0, log);
     });
   }
@@ -56,7 +75,9 @@ export class AdventureStore {
   // One transaction, so a crash never leaves state and log disagreeing.
   recordPlayerAction(id: string, state: AdventureState, entries: LogEntry[]): void {
     this.transaction(() => {
-      this.db.prepare('UPDATE adventures SET state = ? WHERE id = ?').run(JSON.stringify(state), id);
+      this.db
+        .prepare('UPDATE adventures SET state = ?, last_played_at = ? WHERE id = ?')
+        .run(JSON.stringify(state), this.now().toISOString(), id);
       const { next } = this.db
         .prepare('SELECT COUNT(*) AS next FROM log_entries WHERE adventure_id = ?')
         .get(id) as { next: number };
@@ -79,19 +100,4 @@ export class AdventureStore {
       throw err;
     }
   }
-}
-
-function seedStarter(): StoredAdventure {
-  const state = starterAdventure();
-  return {
-    id: STARTER_ADVENTURE_ID,
-    state,
-    log: [
-      { kind: 'scene', title: 'The Toll at Dusk' },
-      {
-        kind: 'narration',
-        text: `Fog rolls off the marsh as ${state.character.name} reaches ${state.location}. Somewhere beneath the water, a bell tolls that no one has rung in forty years.`,
-      },
-    ],
-  };
 }

@@ -1,6 +1,13 @@
+import { ATTRIBUTES, CLASS_NAMES, ITEM_KINDS, RESOURCES } from '@dap/engine';
 import { z } from 'zod';
 
-export const attributeSchema = z.enum(['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma']);
+export const attributeSchema = z.enum(ATTRIBUTES);
+const classSchema = z.enum(CLASS_NAMES);
+// Shape only: the engine owns the point-buy rules.
+const attributesSchema = z.object(Object.fromEntries(ATTRIBUTES.map((a) => [a, z.number()])) as Record<
+  (typeof ATTRIBUTES)[number],
+  z.ZodNumber
+>);
 export const difficultySchema = z.enum(['Easy', 'Moderate', 'Hard']);
 
 export const suggestedActionSchema = z.object({
@@ -16,11 +23,41 @@ export const logEntrySchema = z.discriminatedUnion('kind', [
 ]);
 export type LogEntry = z.infer<typeof logEntrySchema>;
 
+export const characterCreationRequestSchema = z.object({
+  name: z.string().max(60),
+  description: z.string().max(1000),
+  background: z.string().max(1000),
+  class: classSchema,
+  attributes: attributesSchema,
+});
+export type CharacterCreationRequest = z.infer<typeof characterCreationRequestSchema>;
+
+export const characterViewSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  background: z.string(),
+  class: classSchema,
+  level: z.int(),
+  attributes: attributesSchema,
+  resource: z.enum(RESOURCES),
+  inventory: z.array(z.object({ name: z.string(), kind: z.enum(ITEM_KINDS), quantity: z.int() })),
+  abilities: z.array(z.object({ name: z.string(), description: z.string(), cost: z.number() })),
+});
+
+export const adventureSummarySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  character: characterViewSchema.pick({ name: true, class: true, level: true }),
+  location: z.string(),
+  lastPlayedAt: z.iso.datetime(),
+});
+export type AdventureSummary = z.infer<typeof adventureSummarySchema>;
+
 export const adventureViewSchema = z.object({
   id: z.string(),
   title: z.string(),
   location: z.string(),
-  character: z.object({ name: z.string() }),
+  character: characterViewSchema,
   suggestedActions: z.array(suggestedActionSchema),
   log: z.array(logEntrySchema),
 });

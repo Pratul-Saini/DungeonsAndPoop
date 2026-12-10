@@ -1,4 +1,10 @@
-import type { AdventureView, PlayerActionEvent, PlayerActionRequest } from '@dap/server/api';
+import type {
+  AdventureSummary,
+  AdventureView,
+  CharacterCreationRequest,
+  PlayerActionEvent,
+  PlayerActionRequest,
+} from '@dap/server/api';
 
 export async function getAdventure(id: string): Promise<AdventureView> {
   const res = await fetch(`/api/adventures/${id}`);
@@ -40,4 +46,23 @@ export async function submitPlayerAction(
     }
   }
   if (!finished) throw new Error('The Narrator was interrupted. Your action was not used up.');
+}
+
+export async function listAdventures(): Promise<AdventureSummary[]> {
+  const res = await fetch('/api/adventures');
+  if (!res.ok) throw new Error(`The library could not be reached (${res.status}).`);
+  return res.json() as Promise<AdventureSummary[]>;
+}
+
+export async function createAdventure(character: CharacterCreationRequest): Promise<AdventureView> {
+  const res = await fetch('/api/adventures', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(character),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string; errors?: string[] } | null;
+    throw new Error(body?.errors?.join(' ') || body?.message || `The Adventure could not be started (${res.status}).`);
+  }
+  return res.json() as Promise<AdventureView>;
 }

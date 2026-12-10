@@ -1,3 +1,6 @@
+import type { Character } from './character.ts';
+import type { Attribute } from './rulebook.ts';
+
 export type ActionSource = 'suggested' | 'custom' | 'combat';
 
 export interface PlayerAction {
@@ -5,7 +8,6 @@ export interface PlayerAction {
   source: ActionSource;
 }
 
-export type Attribute = 'Strength' | 'Dexterity' | 'Constitution' | 'Intelligence' | 'Wisdom' | 'Charisma';
 export type Difficulty = 'Easy' | 'Moderate' | 'Hard';
 
 export interface SuggestedAction {
@@ -17,10 +19,6 @@ export type Classification = 'guaranteed' | 'uncertain' | 'impossible';
 
 // Proposals from the Narrator; the engine decides whether and how they apply.
 export type NarratorToolCall = { tool: 'start_scene'; title: string };
-
-export interface Character {
-  name: string;
-}
 
 export interface AdventureState {
   title: string;
@@ -78,12 +76,12 @@ function applyToolCall(call: NarratorToolCall): AdventureEvent {
   }
 }
 
-// Placeholder until Adventure Skeleton generation exists.
-export function starterAdventure(): AdventureState {
+// Placeholder world until Adventure Skeleton generation exists.
+export function starterAdventure(character: Character): AdventureState {
   return {
     title: 'The Drowned Bell',
     location: 'Saltmarsh',
-    character: { name: 'Wren Ashdown' },
+    character,
     suggestedActions: [{ label: 'Follow the toll of the bell' }, { label: 'Ask the ferryman about the chapel' }],
   };
 }

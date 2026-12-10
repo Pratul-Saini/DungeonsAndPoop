@@ -5,12 +5,14 @@ import { z } from 'zod';
 import type { AdventureState, PlayerAction } from '@dap/engine';
 import {
   adventureParamsSchema,
+  adventureSummarySchema,
   adventureViewSchema,
+  characterCreationRequestSchema,
   playerActionRequestSchema,
   type PlayerActionEvent,
   type PlayerActionRequest,
 } from './api/schemas.ts';
-import { ACTION_NOT_USED_UP, takePlayerAction, toView } from './gameLoop.ts';
+import { ACTION_NOT_USED_UP, startAdventure, takePlayerAction, toSummary, toView } from './gameLoop.ts';
 import type { NarratorModel } from './narrator/model.ts';
 import type { AdventureStore } from './store.ts';
 
@@ -21,6 +23,7 @@ export interface AppOptions {
 }
 
 const messageSchema = z.object({ message: z.string() });
+const rejectedSchema = messageSchema.extend({ errors: z.array(z.string()) });
 
 export function buildApp({ narrator, store, logger = false }: AppOptions) {
   const app = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();
@@ -28,6 +31,20 @@ export function buildApp({ narrator, store, logger = false }: AppOptions) {
   app.setSerializerCompiler(serializerCompiler);
 
   const actionsInFlight = new Set<string>();
+
+  app.get('/api/adventures', { schema: { response: { 200: z.array(adventureSummarySchema) } } }, async () =>
+    store.list().map(toSummary),
+  );
+
+  app.post(
+    '/api/adventures',
+    { schema: { body: characterCreationRequestSchema, response: { 201: adventureViewSchema, 400: rejectedSchema } } },
+    async (req, reply) => {
+      const result = startAdventure(req.body, store);
+      if (!result.ok) return reply.code(400).send({ message: 'That Character cannot be created', errors: result.errors });
+      return reply.code(201).send(result.adventure);
+    },
+  );
 
   app.get(
     '/api/adventures/:id',
