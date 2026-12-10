@@ -72,7 +72,7 @@ export class AdventureStore {
   }
 
   // One transaction, so a crash never leaves state and log disagreeing.
-  recordPlayerAction(id: string, state: AdventureState, entries: LogEntry[]): void {
+  save(id: string, state: AdventureState, entries: LogEntry[] = []): void {
     this.transaction(() => {
       this.db
         .prepare('UPDATE adventures SET state = ?, last_played_at = ? WHERE id = ?')

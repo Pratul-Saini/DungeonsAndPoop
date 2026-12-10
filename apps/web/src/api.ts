@@ -3,6 +3,8 @@ import type {
   AdventureSummary,
   AdventureView,
   CharacterCreationRequest,
+  DirectCommandRequest,
+  DrawerName,
   PlayerActionEvent,
   PlayerActionRequest,
 } from '@dap/server/api';
@@ -11,6 +13,26 @@ export async function getAdventure(id: string): Promise<AdventureView> {
   const res = await fetch(`/api/adventures/${id}`);
   if (!res.ok) throw new Error(`The Narrator could not be reached (${res.status}).`);
   return res.json() as Promise<AdventureView>;
+}
+
+// Resolves the updated snapshot, or the reason the rules refused the command.
+export async function submitDirectCommand(
+  id: string,
+  command: DirectCommandRequest,
+): Promise<{ ok: true; adventure: AdventureView } | { ok: false; message: string }> {
+  const res = await fetch(`/api/adventures/${id}/commands`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(command),
+  });
+  if (res.ok) return { ok: true, adventure: (await res.json()) as AdventureView };
+  const body = (await res.json().catch(() => null)) as { message?: string } | null;
+  return { ok: false, message: body?.message ?? `The sheets could not be reached (${res.status}).` };
+}
+
+export async function markDrawerOpened(id: string, drawer: DrawerName): Promise<AdventureView | null> {
+  const res = await fetch(`/api/adventures/${id}/drawers/${drawer}/opened`, { method: 'POST' });
+  return res.ok ? ((await res.json()) as AdventureView) : null;
 }
 
 // EventSource can't POST, so the SSE stream is read from fetch.

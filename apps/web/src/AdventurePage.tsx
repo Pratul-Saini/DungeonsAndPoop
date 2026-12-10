@@ -1,8 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { DIFFICULTIES } from '@dap/engine';
-import type { AdventureView, LogEntry, NarratorStatus, PlayerActionEvent, SkillCheckView } from '@dap/server/api';
-import { getAdventure, submitPlayerAction } from './api.ts';
+import type {
+  AdventureView,
+  DirectCommandRequest,
+  DrawerName,
+  LogEntry,
+  NarratorStatus,
+  PlayerActionEvent,
+  SkillCheckView,
+} from '@dap/server/api';
+import { getAdventure, markDrawerOpened, submitDirectCommand, submitPlayerAction } from './api.ts';
 import { DiceLedger } from './DiceLedger.tsx';
+import { Drawers, RunningStats } from './Drawers.tsx';
 import { LIBRARY_HREF } from './routes.ts';
 
 const ROMAN = ['i', 'ii', 'iii', 'iv'];
@@ -39,6 +48,22 @@ export function AdventurePage({ id }: { id: string }) {
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
   }, [adventure?.log.length, draft]);
+
+  // The marker clears at once; a failed request only means it comes back on reload.
+  const openDrawer = useCallback(
+    (drawer: DrawerName) => {
+      setAdventure((a) => a && { ...a, changedDrawers: a.changedDrawers.filter((d) => d !== drawer) });
+      markDrawerOpened(id, drawer).then((a) => a && setAdventure(a), () => {});
+    },
+    [id],
+  );
+
+  const command = async (request: DirectCommandRequest): Promise<string | null> => {
+    const result = await submitDirectCommand(id, request).catch((e: Error) => ({ ok: false as const, message: e.message }));
+    if (!result.ok) return result.message;
+    setAdventure(result.adventure);
+    return null;
+  };
 
   if (!adventure) return <div className="book">{error && <p className="slip">{error}</p>}</div>;
 
@@ -99,7 +124,10 @@ export function AdventurePage({ id }: { id: string }) {
         <a className="runhead-back" href={LIBRARY_HREF}>
           ← Library
         </a>
-        <span className="sc">{adventure.title}</span> · {adventure.location}
+        <span className="runhead-title">
+          <span className="sc">{adventure.title}</span> · {adventure.location}
+        </span>
+        <RunningStats adventure={adventure} />
       </header>
       <article className="page">
         <div className="prose">
@@ -146,6 +174,7 @@ export function AdventurePage({ id }: { id: string }) {
         </section>
         <div ref={endRef} />
       </article>
+      <Drawers adventure={adventure} busy={busy} onOpen={openDrawer} onCommand={command} />
     </div>
   );
 }
@@ -185,9 +214,14 @@ function Log({ log }: { log: LogEntry[] }) {
         return <DiceLedger key={i} check={entry.check} />;
       case 'stateChange':
         return (
-          <p key={i} className="state-change">
-            {entry.changes.join(' · ')}
-          </p>
+          <div key={i} className="state-change">
+            <div className="state-change-cap">✒ Entered in your sheets</div>
+            <ul>
+              {entry.changes.map((change, j) => (
+                <li key={j}>{change}</li>
+              ))}
+            </ul>
+          </div>
         );
     }
   });

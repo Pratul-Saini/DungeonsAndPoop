@@ -1,4 +1,22 @@
-import { ATTRIBUTES, CLASSES, POINT_BUY, type Ability, type Attributes, type ClassName, type Item, type Resource } from './rulebook.ts';
+import {
+  ARMOR_TYPES,
+  ATTRIBUTES,
+  attributeModifier,
+  BALANCE,
+  CLASSES,
+  POINT_BUY,
+  RESOURCE_ATTRIBUTE,
+  UNARMED,
+  UNARMORED,
+  WEAPON_TYPES,
+  type Ability,
+  type Attribute,
+  type Attributes,
+  type ClassName,
+  type EquipmentSlot,
+  type Item,
+  type Resource,
+} from './rulebook.ts';
 
 export interface CharacterCreation {
   name: string;
@@ -8,16 +26,42 @@ export interface CharacterCreation {
   attributes: Attributes;
 }
 
+export interface StatusEffect {
+  name: string;
+  roundsLeft: number;
+}
+
+// Only what play changes is stored; maxima and combat statistics are derived by characterSheet.
 export interface Character {
   name: string;
   description: string;
   background: string;
   class: ClassName;
   level: number;
+  xp: number;
   attributes: Attributes;
+  health: number;
   resource: Resource;
+  resourcePoints: number;
   inventory: Item[];
   abilities: Ability[];
+  statusEffects: StatusEffect[];
+}
+
+export interface CharacterSheet {
+  health: number;
+  maxHealth: number;
+  resourcePoints: number;
+  maxResourcePoints: number;
+  modifiers: Record<Attribute, number>;
+  xp: number;
+  // Undefined at the level cap.
+  xpToNextLevel: number | undefined;
+  attackDamage: number;
+  physicalDefense: number;
+  magicalDefense: number;
+  initiative: number;
+  equipped: Partial<Record<EquipmentSlot, string>>;
 }
 
 export type CreateCharacterResult = { ok: true; character: Character } | { ok: false; errors: string[] };
@@ -26,20 +70,61 @@ export function createCharacter(creation: CharacterCreation): CreateCharacterRes
   const errors = validateCreation(creation);
   if (errors.length) return { ok: false, errors };
   const rules = CLASSES[creation.class];
+  const character: Character = {
+    name: creation.name.trim(),
+    description: creation.description.trim(),
+    background: creation.background.trim(),
+    class: creation.class,
+    level: 1,
+    xp: 0,
+    attributes: { ...creation.attributes },
+    health: 0,
+    resource: rules.resource,
+    resourcePoints: 0,
+    inventory: rules.loadout.map((item) => ({ ...item })),
+    abilities: rules.abilities.map((ability) => ({ ...ability })),
+    statusEffects: [],
+  };
+  return { ok: true, character: { ...character, health: maxHealth(character), resourcePoints: maxResourcePoints(character) } };
+}
+
+export function characterSheet(character: Character): CharacterSheet {
+  const { attributes } = character;
+  const weaponItem = equippedIn(character, 'weapon');
+  const armorItem = equippedIn(character, 'armor');
+  const weapon = weaponItem?.kind === 'weapon' ? WEAPON_TYPES[weaponItem.type] : UNARMED;
+  const armor = armorItem?.kind === 'armor' ? ARMOR_TYPES[armorItem.type] : UNARMORED;
   return {
-    ok: true,
-    character: {
-      name: creation.name.trim(),
-      description: creation.description.trim(),
-      background: creation.background.trim(),
-      class: creation.class,
-      level: 1,
-      attributes: { ...creation.attributes },
-      resource: rules.resource,
-      inventory: rules.loadout.map((item) => ({ ...item })),
-      abilities: rules.abilities.map((ability) => ({ ...ability })),
+    health: character.health,
+    maxHealth: maxHealth(character),
+    resourcePoints: character.resourcePoints,
+    maxResourcePoints: maxResourcePoints(character),
+    modifiers: Object.fromEntries(ATTRIBUTES.map((a) => [a, attributeModifier(attributes[a])])) as Record<Attribute, number>,
+    xp: character.xp,
+    xpToNextLevel: BALANCE.xpCurve[character.level],
+    attackDamage: Math.max(1, weapon.baseDamage + attributeModifier(attributes[weapon.scaling])),
+    physicalDefense: Math.max(0, armor.physicalDefense + attributeModifier(attributes.Constitution)),
+    magicalDefense: Math.max(0, armor.magicalDefense + attributeModifier(attributes.Wisdom)),
+    initiative: attributeModifier(attributes.Dexterity) + weapon.initiative + armor.initiative,
+    equipped: {
+      ...(weaponItem && { weapon: weaponItem.name }),
+      ...(armorItem && { armor: armorItem.name }),
     },
   };
+}
+
+export function maxHealth({ attributes, level }: Character): number {
+  const { base, perConstitution, perLevel } = BALANCE.health;
+  return base + perConstitution * attributes.Constitution + perLevel * (level - 1);
+}
+
+export function maxResourcePoints({ attributes, level, resource }: Character): number {
+  const { base, perLevel } = BALANCE.resource;
+  return base + attributes[RESOURCE_ATTRIBUTE[resource]] + perLevel * (level - 1);
+}
+
+export function equippedIn(character: Character, slot: EquipmentSlot): Item | undefined {
+  return character.inventory.find((item) => item.kind === slot && item.equipped);
 }
 
 export function pointsSpent(attributes: Attributes): number {

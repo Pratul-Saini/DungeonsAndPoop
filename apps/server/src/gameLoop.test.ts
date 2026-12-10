@@ -250,11 +250,10 @@ describe('an uncertain action', () => {
     expect(narrator.requests[2]?.retry?.errors.join('\n')).toMatch(/propose_consequence/);
     expect(narrator.requests[2]?.skillCheck).toMatchObject({ roll: 5, degree: 'Partial Success' });
     expect(events.at(-1)?.type).toBe('stateApplied');
-    expect((await getAdventure(app, id)).log.at(-1)).toEqual({ kind: 'narration', text: latchLifts.narration });
-    expect((await getAdventure(app, id)).log.at(-2)).toEqual({
-      kind: 'stateChange',
-      changes: ['A minor complication: The hinge shrieks'],
-    });
+    expect((await getAdventure(app, id)).log.slice(-2)).toEqual([
+      { kind: 'narration', text: latchLifts.narration },
+      { kind: 'stateChange', changes: ['A minor complication: The hinge shrieks'] },
+    ]);
   });
 });
 

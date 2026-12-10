@@ -1,4 +1,15 @@
-import { ATTRIBUTES, CLASS_NAMES, DEGREES_OF_SUCCESS, DIFFICULTIES, ITEM_KINDS, RESOURCES } from '@dap/engine';
+import {
+  ARMOR_TYPES,
+  ATTRIBUTES,
+  CLASS_NAMES,
+  CONSUMABLE_TYPES,
+  DEGREES_OF_SUCCESS,
+  DIFFICULTIES,
+  DIRECT_COMMAND_TYPES,
+  DRAWERS,
+  RESOURCES,
+  WEAPON_TYPES,
+} from '@dap/engine';
 import { z } from 'zod';
 
 export const attributeSchema = z.enum(ATTRIBUTES);
@@ -51,17 +62,50 @@ export const characterCreationRequestSchema = z.object({
 });
 export type CharacterCreationRequest = z.infer<typeof characterCreationRequestSchema>;
 
+const typeOf = <T extends object>(types: T) => z.enum(Object.keys(types) as [Extract<keyof T, string>]);
+const itemSchema = z.discriminatedUnion('kind', [
+  z.object({ name: z.string(), kind: z.literal('weapon'), type: typeOf(WEAPON_TYPES), quantity: z.int(), equipped: z.boolean().optional() }),
+  z.object({ name: z.string(), kind: z.literal('armor'), type: typeOf(ARMOR_TYPES), quantity: z.int(), equipped: z.boolean().optional() }),
+  z.object({ name: z.string(), kind: z.literal('consumable'), type: typeOf(CONSUMABLE_TYPES), quantity: z.int() }),
+]);
+export type ItemView = z.infer<typeof itemSchema>;
+
 export const characterViewSchema = z.object({
   name: z.string(),
   description: z.string(),
   background: z.string(),
   class: classSchema,
   level: z.int(),
+  xp: z.int(),
   attributes: attributesSchema,
+  health: z.int(),
   resource: z.enum(RESOURCES),
-  inventory: z.array(z.object({ name: z.string(), kind: z.enum(ITEM_KINDS), quantity: z.int() })),
+  resourcePoints: z.int(),
+  inventory: z.array(itemSchema),
   abilities: z.array(z.object({ name: z.string(), description: z.string(), cost: z.number() })),
+  statusEffects: z.array(z.object({ name: z.string(), roundsLeft: z.int() })),
 });
+export type CharacterView = z.infer<typeof characterViewSchema>;
+
+// Derived by the engine, so the UI holds no rules.
+export const sheetSchema = z.object({
+  health: z.int(),
+  maxHealth: z.int(),
+  resourcePoints: z.int(),
+  maxResourcePoints: z.int(),
+  modifiers: attributesSchema,
+  xp: z.int(),
+  xpToNextLevel: z.int().optional(),
+  attackDamage: z.int(),
+  physicalDefense: z.int(),
+  magicalDefense: z.int(),
+  initiative: z.int(),
+  equipped: z.object({ weapon: z.string().optional(), armor: z.string().optional() }),
+});
+export type SheetView = z.infer<typeof sheetSchema>;
+
+export const drawerSchema = z.enum(DRAWERS);
+export type DrawerName = z.infer<typeof drawerSchema>;
 
 export const adventureSummarySchema = z.object({
   id: z.string(),
@@ -77,12 +121,21 @@ export const adventureViewSchema = z.object({
   title: z.string(),
   location: z.string(),
   character: characterViewSchema,
+  sheet: sheetSchema,
+  changedDrawers: z.array(drawerSchema),
   suggestedActions: z.array(suggestedActionViewSchema),
   log: z.array(logEntrySchema),
 });
 export type AdventureView = z.infer<typeof adventureViewSchema>;
 
 export const adventureParamsSchema = z.object({ id: z.string() });
+export const drawerParamsSchema = adventureParamsSchema.extend({ drawer: drawerSchema });
+
+export const directCommandRequestSchema = z.object({
+  type: z.enum(DIRECT_COMMAND_TYPES),
+  item: z.string().min(1),
+});
+export type DirectCommandRequest = z.infer<typeof directCommandRequestSchema>;
 
 export const playerActionRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('custom'), text: z.string().trim().min(1).max(500) }),

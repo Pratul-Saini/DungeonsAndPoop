@@ -3,6 +3,7 @@ import {
   announceSkillCheck,
   apply,
   beginAdventure,
+  characterSheet,
   currentLocation,
   isLocked,
   outcomeErrors,
@@ -140,7 +141,7 @@ export async function takePlayerAction(
     ...(skillCheck && { skillCheck }),
   });
   const entries = events.map(toLogEntry);
-  store.recordPlayerAction(adventure.id, state, entries);
+  store.save(adventure.id, state, entries);
   const next = { ...adventure, state, log: [...adventure.log, ...entries] };
 
   for (const entry of entries) emit({ type: 'logEntry', entry });
@@ -157,7 +158,7 @@ function keepFailedRoll(
 ): boolean {
   const { state } = apply(adventure.state, { type: 'abandonPlayerAction', rolledCheck });
   if (!isLocked(state, rolledCheck)) return false;
-  store.recordPlayerAction(adventure.id, state, []);
+  store.save(adventure.id, state);
   emit({ type: 'stateApplied', adventure: toView({ ...adventure, state }) });
   emit({ type: 'error', message: FAILED_ROLL_STANDS, actionConsumed: false });
   return true;
@@ -225,6 +226,8 @@ export function toView({ id, state, log }: StoredAdventure): AdventureView {
     title: state.title,
     location: currentLocation(state).name,
     character: state.character,
+    sheet: characterSheet(state.character),
+    changedDrawers: state.changedDrawers,
     suggestedActions: state.suggestedActions,
     log,
   };
@@ -251,7 +254,7 @@ function toLogEntry(event: AdventureEvent): LogEntry {
       return event.refusal ? { kind: 'narration', text: event.text, refusal: true } : { kind: 'narration', text: event.text };
     case 'skillChecked':
       return { kind: 'skillCheck', check: event.check };
-    case 'consequenceIncurred':
-      return { kind: 'stateChange', changes: [`A ${event.tier} ${event.kind}: ${event.reason}`] };
+    case 'stateChanged':
+      return { kind: 'stateChange', changes: event.changes };
   }
 }

@@ -96,7 +96,7 @@ describe('retry locks', () => {
     {
       change: 'gaining an item',
       after: (s: AdventureState) =>
-        withCharacter(s, { inventory: [...s.character.inventory, { name: 'Oil flask', kind: 'consumable', quantity: 1 }] }),
+        withCharacter(s, { inventory: [...s.character.inventory, { name: 'Oil flask', kind: 'consumable', type: 'Elixir', quantity: 1 }] }),
     },
     {
       change: 'gaining more of an item already carried',

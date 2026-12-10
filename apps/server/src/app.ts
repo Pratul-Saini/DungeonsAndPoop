@@ -3,13 +3,15 @@ import { PassThrough } from 'node:stream';
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { createCharacter, type AdventureState, type Dice, type PlayerAction } from '@dap/engine';
+import { applyDirectCommand, createCharacter, openDrawer, type AdventureState, type Dice, type PlayerAction } from '@dap/engine';
 import type { FastifyReply } from 'fastify';
 import {
   adventureParamsSchema,
   adventureSummarySchema,
   adventureViewSchema,
   characterCreationRequestSchema,
+  directCommandRequestSchema,
+  drawerParamsSchema,
   playerActionRequestSchema,
   type AdventureCreationEvent,
   type PlayerActionEvent,
@@ -118,6 +120,48 @@ export function buildApp({ narrator, store, dice = d20, logger = false }: AppOpt
         });
 
       return sendStream(reply, stream);
+    },
+  );
+
+  // A Player Action in flight would overwrite any change made meanwhile with the state it started from.
+  const idleAdventure = (id: string, reply: FastifyReply) => {
+    const adventure = store.get(id);
+    if (!adventure) reply.code(404).send({ message: 'No such Adventure' });
+    else if (actionsInFlight.has(id)) reply.code(409).send({ message: 'Wait for the Narrator to finish your last action' });
+    else return adventure;
+    return undefined;
+  };
+
+  app.post(
+    '/api/adventures/:id/commands',
+    {
+      schema: {
+        params: adventureParamsSchema,
+        body: directCommandRequestSchema,
+        response: { 200: adventureViewSchema, 400: messageSchema, 404: messageSchema, 409: messageSchema },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params;
+      const adventure = idleAdventure(id, reply);
+      if (!adventure) return reply;
+      const result = applyDirectCommand(adventure.state, req.body);
+      if (!result.ok) return reply.code(400).send({ message: result.error });
+      store.save(id, result.state);
+      return toView({ ...adventure, state: result.state });
+    },
+  );
+
+  app.post(
+    '/api/adventures/:id/drawers/:drawer/opened',
+    { schema: { params: drawerParamsSchema, response: { 200: adventureViewSchema, 404: messageSchema, 409: messageSchema } } },
+    async (req, reply) => {
+      const { id, drawer } = req.params;
+      const adventure = idleAdventure(id, reply);
+      if (!adventure) return reply;
+      const state = openDrawer(adventure.state, drawer);
+      store.save(id, state);
+      return toView({ ...adventure, state });
     },
   );
 

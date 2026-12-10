@@ -1,5 +1,6 @@
 import type { Character } from './character.ts';
-import type { Attribute, ConsequenceKind, ConsequenceTier, Difficulty, Relationship } from './rulebook.ts';
+import { markChangedDrawers, type Drawer } from './drawers.ts';
+import { BALANCE, type Attribute, type ConsequenceKind, type ConsequenceTier, type Difficulty, type Relationship } from './rulebook.ts';
 import type { Boss, MainQuest, SignificantNpc, SkeletonLocation } from './skeleton.ts';
 import { settleRetryLocks, type RetryLock } from './retryLocks.ts';
 import type { RolledSkillCheck } from './skillCheck.ts';
@@ -65,6 +66,8 @@ export interface AdventureState {
   suggestedActions: SuggestedAction[];
   retryLocks: RetryLock[];
   world: World;
+  // Drawers whose contents changed since the Player last opened them.
+  changedDrawers: Drawer[];
 }
 
 export type Command =
@@ -92,7 +95,8 @@ export type AdventureEvent =
   | { type: 'sceneStarted'; title: string }
   | { type: 'narrated'; text: string; refusal?: boolean }
   | { type: 'skillChecked'; check: RolledSkillCheck }
-  | { type: 'consequenceIncurred'; tier: ConsequenceTier; kind: ConsequenceKind; reason: string };
+  // Entered after the narration, so numbers never contradict text still being read.
+  | { type: 'stateChanged'; changes: string[] };
 
 export interface ApplyResult {
   state: AdventureState;
@@ -101,37 +105,37 @@ export interface ApplyResult {
 
 export function apply(state: AdventureState, command: Command): ApplyResult {
   switch (command.type) {
-    case 'resolvePlayerAction':
+    case 'resolvePlayerAction': {
+      const acted: AdventureEvent = { type: 'playerActed', text: command.action.text, source: command.action.source };
       if (command.classification === 'impossible') {
-        return {
-          state,
-          events: [
-            { type: 'playerActed', text: command.action.text, source: command.action.source },
-            { type: 'narrated', text: command.narration, refusal: true },
-          ],
-        };
+        return { state, events: [acted, { type: 'narrated', text: command.narration, refusal: true }] };
       }
-      const leadIn: AdventureEvent[] = command.skillCheck
-        ? [
-            ...(command.skillCheck.leadInToolCalls ?? []).flatMap(applyToolCall),
-            { type: 'narrated', text: command.skillCheck.leadIn },
-            { type: 'skillChecked', check: command.skillCheck.check },
-          ]
-        : [];
+      const { skillCheck } = command;
+      const leadIn = applyToolCalls({ ...state, suggestedActions: command.suggestedActions }, skillCheck?.leadInToolCalls);
+      const outcome = applyToolCalls(leadIn.state, command.toolCalls);
+      const changes = [...leadIn.changes, ...outcome.changes, ...describeChanges(state.character, outcome.state.character)];
       return {
-        state: settleRetryLocks({ ...state, suggestedActions: command.suggestedActions }, command.skillCheck?.check),
+        state: markChangedDrawers(state, settleRetryLocks(outcome.state, skillCheck?.check)),
         events: [
-          { type: 'playerActed', text: command.action.text, source: command.action.source },
-          ...leadIn,
-          ...(command.toolCalls ?? []).flatMap(applyToolCall),
+          acted,
+          ...leadIn.events,
+          ...(skillCheck
+            ? [
+                { type: 'narrated' as const, text: skillCheck.leadIn },
+                { type: 'skillChecked' as const, check: skillCheck.check },
+              ]
+            : []),
+          ...outcome.events,
           { type: 'narrated', text: command.narration },
+          ...(changes.length ? [{ type: 'stateChanged' as const, changes }] : []),
         ],
       };
+    }
     case 'abandonPlayerAction':
       return { state: settleRetryLocks(state, command.rolledCheck), events: [] };
     case 'openAdventure': {
       // Arriving at the starting location opens a Scene even if the Narrator named none.
-      const scenes = (command.toolCalls ?? []).flatMap(applyToolCall);
+      const { events: scenes } = applyToolCalls(state, command.toolCalls);
       return {
         state: settleRetryLocks({ ...state, suggestedActions: command.suggestedActions }),
         events: [
@@ -147,15 +151,46 @@ export function currentLocation(state: AdventureState): Location {
   return state.world.locations.find((l) => l.id === state.locationId)!;
 }
 
+interface Applied {
+  state: AdventureState;
+  events: AdventureEvent[];
+  // Changes the sheet alone would not explain, such as why health was lost.
+  changes: string[];
+}
+
+function applyToolCalls(state: AdventureState, calls: NarratorToolCall[] = []): Applied {
+  return calls.reduce<Applied>(
+    (applied, call) => {
+      const next = applyToolCall(applied.state, call);
+      return { state: next.state, events: [...applied.events, ...next.events], changes: [...applied.changes, ...next.changes] };
+    },
+    { state, events: [], changes: [] },
+  );
+}
+
 // The Skill Check itself is applied from the Command, already rolled.
-function applyToolCall(call: NarratorToolCall): AdventureEvent[] {
+function applyToolCall(state: AdventureState, call: NarratorToolCall): Applied {
   switch (call.tool) {
     case 'start_scene':
-      return [{ type: 'sceneStarted', title: call.title }];
+      return { state, events: [{ type: 'sceneStarted', title: call.title }], changes: [] };
     case 'request_skill_check':
-      return [];
-    // Recorded only until the Character has health and an inventory to take it from.
-    case 'propose_consequence':
-      return [{ type: 'consequenceIncurred', tier: call.tier, kind: call.kind, reason: call.reason }];
+      return { state, events: [], changes: [] };
+    case 'propose_consequence': {
+      const note = `A ${call.tier} ${call.kind}: ${call.reason}`;
+      if (call.kind !== 'harm') return { state, events: [], changes: [note] };
+      // A consequence wounds but never defeats: Defeat comes from Combat.
+      const health = Math.max(1, state.character.health - BALANCE.harm[call.tier]);
+      return { state: { ...state, character: { ...state.character, health } }, events: [], changes: [note] };
+    }
   }
+}
+
+function describeChanges(before: Character, after: Character): string[] {
+  const numbers: [string, number, number][] = [
+    ['Level', before.level, after.level],
+    ['Health', before.health, after.health],
+    [after.resource, before.resourcePoints, after.resourcePoints],
+    ['XP', before.xp, after.xp],
+  ];
+  return numbers.filter(([, was, now]) => was !== now).map(([label, was, now]) => `${label} ${was} → ${now}`);
 }
