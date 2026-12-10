@@ -2,13 +2,15 @@ import { PassThrough } from 'node:stream';
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import type { AdventureState, PlayerAction } from '@dap/engine';
 import {
   adventureParamsSchema,
   adventureViewSchema,
   playerActionRequestSchema,
   type PlayerActionEvent,
+  type PlayerActionRequest,
 } from './api/schemas.ts';
-import { takePlayerAction, toView } from './gameLoop.ts';
+import { ACTION_NOT_USED_UP, takePlayerAction, toView } from './gameLoop.ts';
 import type { NarratorModel } from './narrator/model.ts';
 import type { AdventureStore } from './store.ts';
 
@@ -54,16 +56,18 @@ export function buildApp({ narrator, store, logger = false }: AppOptions) {
       if (actionsInFlight.has(id)) {
         return reply.code(409).send({ message: 'The Narrator is still working on your last action' });
       }
+      const playerAction = toPlayerAction(req.body, adventure.state);
+      if (!playerAction) return reply.code(409).send({ message: 'That choice is no longer on offer' });
       actionsInFlight.add(id);
 
       const stream = new PassThrough();
       const emit = (event: PlayerActionEvent) =>
         stream.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
 
-      takePlayerAction(adventure, { text: req.body.text, source: 'custom' }, narrator, store, emit)
+      takePlayerAction(adventure, playerAction, narrator, store, emit)
         .catch((err: unknown) => {
           req.log.error(err, 'Player Action failed');
-          emit({ type: 'error', message: 'The Narrator lost the thread. Your action was not used up.', actionConsumed: false });
+          emit({ type: 'error', message: ACTION_NOT_USED_UP, actionConsumed: false });
         })
         .finally(() => {
           actionsInFlight.delete(id);
@@ -75,4 +79,10 @@ export function buildApp({ narrator, store, logger = false }: AppOptions) {
   );
 
   return app;
+}
+
+function toPlayerAction(request: PlayerActionRequest, state: AdventureState): PlayerAction | undefined {
+  if (request.kind === 'custom') return { text: request.text, source: 'custom' };
+  const suggestion = state.suggestedActions[request.index];
+  return suggestion && { text: suggestion.label, source: 'suggested' };
 }

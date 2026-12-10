@@ -1,13 +1,12 @@
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.ts';
-import { ScriptedNarrator } from './narrator/scripted.ts';
+import { narratorFromEnv } from './narrator/config.ts';
 import { AdventureStore, openDatabase } from './store.ts';
 
-// Until the Gemini adapter lands, dev play runs against a fake Narrator that echoes the action.
-const narrator = new ScriptedNarrator(({ playerAction }) => ({
-  narration: `You resolve to act: “${playerAction.text}”. The marsh holds its breath, and for a moment nothing answers but the distant bell.`,
-  suggestedActions: [{ label: 'Listen for the bell again' }, { label: 'Wade toward the chapel' }],
-}), { wordDelayMs: 40 });
+const envFile = fileURLToPath(new URL('../../../.env', import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+const narrator = narratorFromEnv(process.env);
 
 const port = Number(process.env.PORT ?? 3000);
 const databasePath = process.env.DATABASE_PATH ?? fileURLToPath(new URL('../../../data/adventures.sqlite', import.meta.url));

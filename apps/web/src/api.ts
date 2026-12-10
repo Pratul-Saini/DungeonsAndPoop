@@ -1,4 +1,4 @@
-import type { AdventureView, PlayerActionEvent } from '@dap/server/api';
+import type { AdventureView, PlayerActionEvent, PlayerActionRequest } from '@dap/server/api';
 
 export async function getAdventure(id: string): Promise<AdventureView> {
   const res = await fetch(`/api/adventures/${id}`);
@@ -7,15 +7,15 @@ export async function getAdventure(id: string): Promise<AdventureView> {
 }
 
 // EventSource can't POST, so the SSE stream is read from fetch.
-export async function submitCustomAction(
+export async function submitPlayerAction(
   id: string,
-  text: string,
+  action: PlayerActionRequest,
   onEvent: (event: PlayerActionEvent) => void,
 ): Promise<void> {
   const res = await fetch(`/api/adventures/${id}/actions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ kind: 'custom', text }),
+    body: JSON.stringify(action),
   });
   if (!res.ok || !res.body) {
     const body = (await res.json().catch(() => null)) as { message?: string } | null;

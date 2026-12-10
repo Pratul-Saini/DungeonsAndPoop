@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { AdventureView, LogEntry, NarratorStatus, PlayerActionEvent } from '@dap/server/api';
-import { getAdventure, submitCustomAction } from './api.ts';
+import { getAdventure, submitPlayerAction } from './api.ts';
 
 const ADVENTURE_ID = 'starter';
 const ROMAN = ['i', 'ii', 'iii', 'iv'];
+type Source = Extract<LogEntry, { kind: 'action' }>['source'];
+
 const STATUS_TEXT: Record<NarratorStatus, string> = {
   thinking: 'The Narrator is thinking…',
+  retrying: 'The Narrator lost the thread and is starting over…',
   enteringChanges: 'Entering the changes…',
 };
 
@@ -14,7 +17,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<NarratorStatus>('thinking');
-  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ text: string; source: Source } | null>(null);
   const [streamed, setStreamed] = useState('');
   const [custom, setCustom] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
@@ -30,17 +33,15 @@ export function App() {
   if (!adventure) return <div className="book">{error && <p className="slip">{error}</p>}</div>;
 
   const firstName = adventure.character.name.split(' ')[0];
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const text = custom.trim();
-    if (!text || busy) return;
+  const act = async (pending: { text: string; source: Source }, request: Parameters<typeof submitPlayerAction>[1]) => {
+    if (busy) return;
     setBusy(true);
     setError(null);
     setStatus('thinking');
-    setPendingAction(text);
+    setPendingAction(pending);
     setStreamed('');
     try {
-      await submitCustomAction(adventure.id, text, onEvent);
+      await submitPlayerAction(adventure.id, request, onEvent);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -50,9 +51,16 @@ export function App() {
     }
   };
 
+  const submitCustom = (e: FormEvent) => {
+    e.preventDefault();
+    const text = custom.trim();
+    if (text) act({ text, source: 'custom' }, { kind: 'custom', text });
+  };
+
   const onEvent = (event: PlayerActionEvent) => {
     switch (event.type) {
       case 'narratorStatus':
+        if (event.status === 'retrying') setStreamed('');
         return setStatus(event.status);
       case 'narrationDelta':
         return setStreamed((text) => text + event.text);
@@ -76,7 +84,7 @@ export function App() {
       <article className="page">
         <div className="prose">
           <Log log={adventure.log} />
-          {pendingAction && <ActionLine text={pendingAction} source="custom" />}
+          {pendingAction && <ActionLine {...pendingAction} />}
           {streamed && <p className="p">{streamed}</p>}
           {busy && <p className="status">✒ {STATUS_TEXT[status]}</p>}
         </div>
@@ -86,14 +94,13 @@ export function App() {
           <ol>
             {adventure.suggestedActions.map((s, i) => (
               <li key={s.label}>
-                {/* Suggested actions become playable in a later ticket. */}
-                <button disabled>
+                <button disabled={busy} onClick={() => act({ text: s.label, source: 'suggested' }, { kind: 'suggested', index: i })}>
                   <span className="numeral">{ROMAN[i]}.</span> {s.label}…
                 </button>
               </li>
             ))}
           </ol>
-          <form className="write" onSubmit={submit}>
+          <form className="write" onSubmit={submitCustom}>
             <input
               value={custom}
               onChange={(e) => setCustom(e.target.value)}
@@ -126,6 +133,14 @@ function Log({ log }: { log: LogEntry[] }) {
           </div>
         );
       case 'narration': {
+        if (entry.refusal) {
+          return (
+            <div key={i} className="refusal">
+              <div className="refusal-cap">✠ The world will not have it · nothing has changed</div>
+              <p>{entry.text}</p>
+            </div>
+          );
+        }
         const dropCap = sceneOpened;
         sceneOpened = false;
         return (
@@ -140,7 +155,7 @@ function Log({ log }: { log: LogEntry[] }) {
   });
 }
 
-function ActionLine({ text, source }: { text: string; source: Extract<LogEntry, { kind: 'action' }>['source'] }) {
+function ActionLine({ text, source }: { text: string; source: Source }) {
   return (
     <p className="action">
       <span className="action-dash">—</span> <em>{text}</em>
