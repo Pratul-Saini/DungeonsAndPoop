@@ -9,11 +9,17 @@ import { createAdventure, ferryman, getAdventure, parseSse, startApp, submit, wr
 const ambush = (tier = 'standard') => ({
   ...ferryman,
   toolCalls: [
-    { tool: 'create_entity', entity: { kind: 'enemy', id: 'ogre', name: 'Bog Ogre', description: 'Huge.', type: 'Brute', tier } },
+    {
+      tool: 'create_entity',
+      entity: { kind: 'enemy', id: 'ogre', name: 'Bog Ogre', description: 'Huge.', type: 'Brute', tier },
+    },
     { tool: 'start_combat', enemyIds: ['ogre'] },
   ],
 });
-const described = { narration: 'Steel meets hide.', suggestedActions: [{ label: 'Search the body' }, { label: 'Move on' }] };
+const described = {
+  narration: 'Steel meets hide.',
+  suggestedActions: [{ label: 'Search the body' }, { label: 'Move on' }],
+};
 
 const playRound = (app: App, id: string, choice: object) =>
   app.inject({ method: 'POST', url: `/api/adventures/${id}/actions`, payload: { kind: 'combat', choice } });
@@ -26,7 +32,10 @@ describe('a Combat', () => {
     const app = startApp(narrator, new AdventureStore(db));
     const id = await createAdventure(app);
     await submit(app, id, 'I wade into the reeds');
-    expect((await getAdventure(app, id)).combat).toMatchObject({ round: 0, enemies: [{ id: 'ogre', state: 'active' }] });
+    expect((await getAdventure(app, id)).combat).toMatchObject({
+      round: 0,
+      enemies: [{ id: 'ogre', state: 'active' }],
+    });
 
     for (const n of [1, 2, 3]) {
       await playRound(app, id, attackOgre);
@@ -34,9 +43,15 @@ describe('a Combat', () => {
     }
 
     const view = await getAdventure(app, id);
-    expect(view.combat).toMatchObject({ round: 3, outcome: 'victory', rewards: ['XP 0 → 20', 'Crowns 10 → 14', 'Took Healing Potion'] });
+    expect(view.combat).toMatchObject({
+      round: 3,
+      outcome: 'victory',
+      rewards: ['XP 0 → 20', 'Crowns 10 → 14', 'Took Healing Potion'],
+    });
     expect(view.character).toMatchObject({ xp: 20, crowns: 14 });
-    expect(view.log.filter((e: { kind: string }) => e.kind === 'round').map((e: { round: number }) => e.round)).toEqual([1, 2, 3]);
+    expect(view.log.filter((e: { kind: string }) => e.kind === 'round').map((e: { round: number }) => e.round)).toEqual(
+      [1, 2, 3],
+    );
     const restarted = startApp(new ScriptedNarrator([]), new AdventureStore(db));
     expect(await getAdventure(restarted, id)).toEqual(view);
   });
@@ -66,7 +81,11 @@ describe('a Combat', () => {
 
     expect((await playRound(app, id, attackOgre)).statusCode).toBe(409);
     await submit(app, id, 'I wade into the reeds');
-    const suggested = await app.inject({ method: 'POST', url: `/api/adventures/${id}/actions`, payload: { kind: 'suggested', index: 0 } });
+    const suggested = await app.inject({
+      method: 'POST',
+      url: `/api/adventures/${id}/actions`,
+      payload: { kind: 'suggested', index: 0 },
+    });
     expect(suggested.statusCode).toBe(409);
     expect((await playRound(app, id, { type: 'attack', targetId: 'mira' })).statusCode).toBe(409);
   });
@@ -83,7 +102,15 @@ describe('a Combat', () => {
     const view = await getAdventure(app, id);
     expect(view).toMatchObject({ ending: 'Defeat', character: { health: 0 }, combat: { outcome: 'defeat' } });
     expect((await submit(app, id, 'I crawl away')).statusCode).toBe(409);
-    expect((await app.inject({ method: 'POST', url: `/api/adventures/${id}/commands`, payload: { type: 'consume', item: 'Healing Potion' } })).statusCode).toBe(409);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/adventures/${id}/commands`,
+          payload: { type: 'consume', item: 'Healing Potion' },
+        })
+      ).statusCode,
+    ).toBe(409);
   });
 });
 
@@ -96,9 +123,20 @@ describe('leaving the menu', () => {
 
     const events = parseSse((await playRound(app, id, { type: 'flee' })).payload);
 
-    expect(events.find((e) => e.type === 'skillCheckResolved')?.data.check).toMatchObject({ attribute: 'Dexterity', difficulty: 'Moderate', roll: 10 });
-    expect(narrator.requests[1]?.combatRound).toEqual({ round: 1, results: ['Wren Ashdown escapes the Combat (Success).'], outcome: 'escape' });
-    expect((await getAdventure(app, id)).combat).toMatchObject({ outcome: 'escape', enemies: [{ id: 'ogre', state: 'active' }] });
+    expect(events.find((e) => e.type === 'skillCheckResolved')?.data.check).toMatchObject({
+      attribute: 'Dexterity',
+      difficulty: 'Moderate',
+      roll: 10,
+    });
+    expect(narrator.requests[1]?.combatRound).toEqual({
+      round: 1,
+      results: ['Wren Ashdown escapes the Combat (Success).'],
+      outcome: 'escape',
+    });
+    expect((await getAdventure(app, id)).combat).toMatchObject({
+      outcome: 'escape',
+      enemies: [{ id: 'ogre', state: 'active' }],
+    });
   });
 
   it('a flee roll the Player has seen stands even when the Narrator fails to describe it, so it cannot be rerolled', async () => {
@@ -120,7 +158,16 @@ describe('leaving the menu', () => {
       narration: 'You eye the brazier.',
       suggestedActions: described.suggestedActions,
       classification: 'uncertain',
-      toolCalls: [{ tool: 'request_skill_check', targetId: 'ogre', attribute: 'Dexterity', difficulty: 'Moderate', situationalModifier: 0, reason: 'Kick' }],
+      toolCalls: [
+        {
+          tool: 'request_skill_check',
+          targetId: 'ogre',
+          attribute: 'Dexterity',
+          difficulty: 'Moderate',
+          situationalModifier: 0,
+          reason: 'Kick',
+        },
+      ],
     };
     const narrator = new ScriptedNarrator([ambush(), gambit, described]);
     const app = startApp(narrator, undefined, () => 10);
@@ -132,7 +179,10 @@ describe('leaving the menu', () => {
     expect(narrator.requests).toHaveLength(3);
     expect(narrator.requests[2]?.combatRound).toEqual({
       round: 1,
-      results: ["Wren Ashdown's gambit (Success) hits Bog Ogre for 8 (12 → 4).", 'Bog Ogre hits Wren Ashdown for 3 (20 → 17).'],
+      results: [
+        "Wren Ashdown's gambit (Success) hits Bog Ogre for 8 (12 → 4).",
+        'Bog Ogre hits Wren Ashdown for 3 (20 → 17).',
+      ],
     });
     const view = await getAdventure(app, id);
     expect(view.combat).toMatchObject({ round: 1, enemies: [{ id: 'ogre', health: 4 }] });

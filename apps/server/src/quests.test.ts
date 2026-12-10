@@ -22,7 +22,15 @@ const taken = {
 };
 const done = {
   ...ferryman,
-  toolCalls: [{ tool: 'update_quest', questId: 'lost-oar', completeObjective: 'find', status: 'Completed', reason: 'Returned the oar' }],
+  toolCalls: [
+    {
+      tool: 'update_quest',
+      questId: 'lost-oar',
+      completeObjective: 'find',
+      status: 'Completed',
+      reason: 'Returned the oar',
+    },
+  ],
 };
 
 describe('a side quest', () => {
@@ -39,7 +47,12 @@ describe('a side quest', () => {
     await submit(app, id, 'I hand Hesk his oar');
     expect(buildPrompt(narrator.requests[1]!).user).toContain('Find the oar in the reeds');
     const after = await getAdventure(app, id);
-    expect(after.journal.completed).toEqual([expect.objectContaining({ name: 'The Lost Oar', objectives: [{ text: 'Find the oar in the reeds', done: true }] })]);
+    expect(after.journal.completed).toEqual([
+      expect.objectContaining({
+        name: 'The Lost Oar',
+        objectives: [{ text: 'Find the oar in the reeds', done: true }],
+      }),
+    ]);
     expect(after.character).toMatchObject({ xp: 40, crowns: 20 });
   });
 });

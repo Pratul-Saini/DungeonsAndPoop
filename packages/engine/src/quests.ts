@@ -164,14 +164,24 @@ export function withSideQuest(state: AdventureState, identity: SideQuestIdentity
   return { ...state, world: { ...state.world, quests: [...state.world.quests, sideQuest(identity)] } };
 }
 
-function takeOnErrors(state: AdventureState, { giverId, objectives, tier, name }: SideQuestIdentity, giverHere: boolean): string[] {
+function takeOnErrors(
+  state: AdventureState,
+  { giverId, objectives, tier, name }: SideQuestIdentity,
+  giverHere: boolean,
+): string[] {
   const errors: string[] = [];
-  if (giverId && !giverHere) errors.push(`The quest giver "${giverId}" must be a living Significant NPC here; create them first, or leave giverId out.`);
-  if (new Set(objectives.map((o) => o.id)).size !== objectives.length) errors.push('Give each objective of a quest its own id.');
+  if (giverId && !giverHere)
+    errors.push(
+      `The quest giver "${giverId}" must be a living Significant NPC here; create them first, or leave giverId out.`,
+    );
+  if (new Set(objectives.map((o) => o.id)).size !== objectives.length)
+    errors.push('Give each objective of a quest its own id.');
   const needed = BALANCE.questObjectivesByTier[tier];
-  if (objectives.length < needed) errors.push(`A ${tier} quest needs at least ${needed} objectives; make ${name} smaller or give it more to do.`);
+  if (objectives.length < needed)
+    errors.push(`A ${tier} quest needs at least ${needed} objectives; make ${name} smaller or give it more to do.`);
   const active = state.world.quests.filter((q) => q.id !== MAIN_QUEST_ID && q.status === 'Active').length;
-  if (active >= BALANCE.maxActiveSideQuests) errors.push(`The Character already has ${active} side quests in hand; finish one before taking on another.`);
+  if (active >= BALANCE.maxActiveSideQuests)
+    errors.push(`The Character already has ${active} side quests in hand; finish one before taking on another.`);
   return errors;
 }
 
@@ -181,7 +191,9 @@ function updateErrors(state: AdventureState, call: QuestCall, takenNow: Set<stri
   if (quest.status !== 'Active') return [`${quest.name} is already ${quest.status} and cannot change again.`];
   const { completeObjective, addObjective, status, pathId, blockPath } = call;
   if (!completeObjective && !addObjective && !status && !blockPath) {
-    return [`update_quest on "${quest.id}" changes nothing: complete or add an objective, block a path, or set a status.`];
+    return [
+      `update_quest on "${quest.id}" changes nothing: complete or add an objective, block a path, or set a status.`,
+    ];
   }
   const errors: string[] = [];
   if (completeObjective) {
@@ -204,7 +216,8 @@ function updateErrors(state: AdventureState, call: QuestCall, takenNow: Set<stri
   }
   if (status === 'Completed') {
     const left = quest.objectives.filter((o) => !o.done && o.id !== completeObjective);
-    if (left.length) errors.push(`${quest.name} still has objectives to do: ${left.map((o) => `"${o.id}"`).join(', ')}.`);
+    if (left.length)
+      errors.push(`${quest.name} still has objectives to do: ${left.map((o) => `"${o.id}"`).join(', ')}.`);
   }
   if (pathId && status !== 'Completed') errors.push('Give pathId only when completing the main quest.');
   if (paths && status === 'Failed') {
@@ -212,9 +225,11 @@ function updateErrors(state: AdventureState, call: QuestCall, takenNow: Set<stri
   }
   if (paths && status === 'Completed') {
     const path = paths.find((p) => p.id === pathId);
-    if (!pathId) errors.push(`Say which path completed the main quest, with pathId: one of ${openPaths(quest).join(', ')}.`);
+    if (!pathId)
+      errors.push(`Say which path completed the main quest, with pathId: one of ${openPaths(quest).join(', ')}.`);
     else if (!path) errors.push(`The main quest has no path "${pathId}".`);
-    else if (path.status === 'blocked' || path.id === blockPath) errors.push(`The path "${pathId}" is blocked and cannot complete the main quest.`);
+    else if (path.status === 'blocked' || path.id === blockPath)
+      errors.push(`The path "${pathId}" is blocked and cannot complete the main quest.`);
   }
   return errors;
 }

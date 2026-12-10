@@ -22,7 +22,12 @@ describe('creating a Character', () => {
       resource: 'Stamina',
       attributes: warrior.attributes,
     });
-    expect(result.character.inventory).toContainEqual({ name: 'Healing Potion', kind: 'consumable', type: 'Healing Potion', quantity: 2 });
+    expect(result.character.inventory).toContainEqual({
+      name: 'Healing Potion',
+      kind: 'consumable',
+      type: 'Healing Potion',
+      quantity: 2,
+    });
     expect(result.character.inventory.map((i) => i.name)).toEqual(expect.arrayContaining(['Longsword', 'Chain Armor']));
   });
 

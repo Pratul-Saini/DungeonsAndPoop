@@ -1,4 +1,11 @@
-import { addToChronicle, currentLocation, describeChanges, type AdventureEvent, type AdventureState, type NarratorToolCall } from './adventure.ts';
+import {
+  addToChronicle,
+  currentLocation,
+  describeChanges,
+  type AdventureEvent,
+  type AdventureState,
+  type NarratorToolCall,
+} from './adventure.ts';
 import { characterSheet, type Character, type StatusEffect } from './character.ts';
 import { addItem, CHARACTER, enemyStats, type Enemy } from './content.ts';
 import { consume } from './directCommands.ts';
@@ -103,7 +110,8 @@ export function startCombatErrors(state: AdventureState, toolCalls: NarratorTool
   const enemies = new Map(state.world.enemies.map((e) => [e.id, { locationId: e.locationId, alive: e.health > 0 }]));
   for (const call of toolCalls) {
     if (call.tool === 'move_to') locationId = call.locationId;
-    if (call.tool === 'create_entity' && call.entity.kind === 'enemy') enemies.set(call.entity.id, { locationId, alive: true });
+    if (call.tool === 'create_entity' && call.entity.kind === 'enemy')
+      enemies.set(call.entity.id, { locationId, alive: true });
     if (call.tool !== 'start_combat') continue;
     if (!call.enemyIds.length) errors.push('start_combat needs at least one Enemy id.');
     for (const id of new Set(call.enemyIds)) {
@@ -117,25 +125,43 @@ export function startCombatErrors(state: AdventureState, toolCalls: NarratorTool
 }
 
 // Assumes the call passed startCombatErrors.
-export function startCombat(state: AdventureState, call: StartCombatCall): { state: AdventureState; events: AdventureEvent[] } {
+export function startCombat(
+  state: AdventureState,
+  call: StartCombatCall,
+): { state: AdventureState; events: AdventureEvent[] } {
   const ids = [...new Set(call.enemyIds)];
   const names = ids.map((id) => enemy(state, id).name);
   const combat: Combat = { round: 0, enemies: ids.map((id) => ({ id, state: 'active', statusEffects: [] })) };
-  const started = addToChronicle({ ...state, combat }, `Combat began against ${list(names)} at ${currentLocation(state).name}.`);
+  const started = addToChronicle(
+    { ...state, combat },
+    `Combat began against ${list(names)} at ${currentLocation(state).name}.`,
+  );
   return { state: started, events: [{ type: 'combatStarted', enemies: names }] };
 }
 
 // A custom Combat action takes the Character's turn, so it must be a Skill Check against an Enemy in the Combat.
 // Messages are fed back to the Narrator on a retry.
-export function customCombatActionErrors(state: AdventureState, classification: string | undefined, toolCalls: NarratorToolCall[]): string[] {
+export function customCombatActionErrors(
+  state: AdventureState,
+  classification: string | undefined,
+  toolCalls: NarratorToolCall[],
+): string[] {
   if (!inCombat(state) || classification === 'impossible') return [];
   const errors: string[] = [];
-  if (classification === 'guaranteed') errors.push('In Combat a custom action is uncertain: request a Skill Check against the Enemy it targets.');
+  if (classification === 'guaranteed')
+    errors.push('In Combat a custom action is uncertain: request a Skill Check against the Enemy it targets.');
   const others = toolCalls.filter((c) => c.tool !== 'request_skill_check' && c.tool !== 'propose_consequence');
-  if (others.length) errors.push(`In Combat only request_skill_check and propose_consequence apply; drop ${[...new Set(others.map((c) => c.tool))].join(', ')}.`);
+  if (others.length)
+    errors.push(
+      `In Combat only request_skill_check and propose_consequence apply; drop ${[...new Set(others.map((c) => c.tool))].join(', ')}.`,
+    );
   for (const call of toolCalls) {
     if (call.tool === 'request_skill_check' && !isActive(state, call.targetId)) {
-      errors.push(`A custom Combat action targets an Enemy still in the Combat (${activeEnemies(state).map((e) => `"${e.id}"`).join(', ')}).`);
+      errors.push(
+        `A custom Combat action targets an Enemy still in the Combat (${activeEnemies(state)
+          .map((e) => `"${e.id}"`)
+          .join(', ')}).`,
+      );
     }
   }
   return errors;
@@ -151,8 +177,12 @@ export function combatChoiceErrors(state: AdventureState, choice: CombatChoice):
     case 'ability': {
       const rules = knownAbility(character, choice.ability);
       if (!rules) return [`${character.name} has no ability "${choice.ability}".`];
-      if (rules.cost > character.resourcePoints) return [`${rules.name} costs ${rules.cost} ${character.resource}; ${character.name} has ${character.resourcePoints}.`];
-      if (rules.target === 'enemy' && !(choice.targetId && isActive(state, choice.targetId))) return [`Choose an Enemy still in the Combat for ${rules.name}.`];
+      if (rules.cost > character.resourcePoints)
+        return [
+          `${rules.name} costs ${rules.cost} ${character.resource}; ${character.name} has ${character.resourcePoints}.`,
+        ];
+      if (rules.target === 'enemy' && !(choice.targetId && isActive(state, choice.targetId)))
+        return [`Choose an Enemy still in the Combat for ${rules.name}.`];
       return [];
     }
     case 'consumable': {
@@ -174,7 +204,9 @@ export function describeCombatChoice(state: AdventureState, choice: CombatChoice
     case 'defend':
       return 'Defend';
     case 'ability':
-      return choice.targetId && abilityRules(choice.ability)?.target === 'enemy' ? `${choice.ability} ${enemy(state, choice.targetId).name}` : choice.ability;
+      return choice.targetId && abilityRules(choice.ability)?.target === 'enemy'
+        ? `${choice.ability} ${enemy(state, choice.targetId).name}`
+        : choice.ability;
     case 'consumable':
       return `Use ${choice.item}`;
     case 'flee':
@@ -220,7 +252,9 @@ export function turnOrder(state: AdventureState): Turn[] {
       return { id, name, initiative: initiative - slowed(id), dexterity, isCharacter: false };
     }),
   ];
-  turns.sort((a, b) => b.initiative - a.initiative || b.dexterity - a.dexterity || Number(b.isCharacter) - Number(a.isCharacter));
+  turns.sort(
+    (a, b) => b.initiative - a.initiative || b.dexterity - a.dexterity || Number(b.isCharacter) - Number(a.isCharacter),
+  );
   return turns.map(({ dexterity: _, ...turn }) => turn);
 }
 
@@ -234,7 +268,19 @@ export function combatView(state: AdventureState): CombatView | undefined {
     enemies: combat.enemies.map(({ id, state: enemyState, statusEffects = [] }) => {
       const { name, description, type, level, health } = enemy(state, id);
       const { behaviour, maxHealth, attackDamage } = enemyStats({ type, level });
-      return { id, name, description, type, behaviour, level, health, maxHealth, attackDamage, state: enemyState, statusEffects };
+      return {
+        id,
+        name,
+        description,
+        type,
+        behaviour,
+        level,
+        health,
+        maxHealth,
+        attackDamage,
+        state: enemyState,
+        statusEffects,
+      };
     }),
     turnOrder: combat.outcome ? [] : turnOrder(state),
     abilities: character.abilities.flatMap(({ name }) => {
@@ -245,7 +291,14 @@ export function combatView(state: AdventureState): CombatView | undefined {
     }),
     consumables: character.inventory.flatMap((item) =>
       item.kind === 'consumable'
-        ? [{ name: item.name, type: item.type, quantity: item.quantity, usable: typeof consume(character, item) !== 'string' }]
+        ? [
+            {
+              name: item.name,
+              type: item.type,
+              quantity: item.quantity,
+              usable: typeof consume(character, item) !== 'string',
+            },
+          ]
         : [],
     ),
     fleeDifficulty: combat.outcome ? 'Moderate' : fleeDifficulty(state),
@@ -269,10 +322,15 @@ export function resolveRound(before: AdventureState, action: CharacterAction): R
   for (const { id } of activeEnemies(before)) {
     if (stunned(before, id)) continue;
     const { behaviour } = enemyStats(enemy(before, id));
-    if ((behaviour === 'defensive' && badlyHurt(enemy(before, id))) || (behaviour === 'intelligent' && action.type === 'defend')) defending.add(id);
+    if (
+      (behaviour === 'defensive' && badlyHurt(enemy(before, id))) ||
+      (behaviour === 'intelligent' && action.type === 'defend')
+    )
+      defending.add(id);
   }
   const selfAbility = action.type === 'ability' ? knownAbility(before.character, action.ability) : undefined;
-  if (selfAbility?.target === 'self' && !stunned(before, CHARACTER)) state = afflict(spend(state, selfAbility), CHARACTER, selfAbility.effect!);
+  if (selfAbility?.target === 'self' && !stunned(before, CHARACTER))
+    state = afflict(spend(state, selfAbility), CHARACTER, selfAbility.effect!);
 
   let escape: 'now' | 'atRoundEnd' | undefined;
   for (const turn of turnOrder(before)) {
@@ -292,7 +350,12 @@ export function resolveRound(before: AdventureState, action: CharacterAction): R
 
 type CharacterTurn = { state: AdventureState; escape?: 'now' | 'atRoundEnd' };
 
-function characterTurn(state: AdventureState, action: CharacterAction, defending: Set<string>, results: string[]): CharacterTurn {
+function characterTurn(
+  state: AdventureState,
+  action: CharacterAction,
+  defending: Set<string>,
+  results: string[],
+): CharacterTurn {
   const { name } = state.character;
   if (stunned(state, CHARACTER)) {
     results.push(`${name} is stunned and loses the turn.`);
@@ -313,19 +376,27 @@ function characterTurn(state: AdventureState, action: CharacterAction, defending
         return { state };
       }
       let next = spend(state, rules);
-      const targets = rules.target === 'enemy' ? [standingTarget(next, action.targetId!)] : activeEnemies(next).map((e) => e.id);
+      const targets =
+        rules.target === 'enemy' ? [standingTarget(next, action.targetId!)] : activeEnemies(next).map((e) => e.id);
       for (const targetId of targets) {
         const { damage, effect } = rules;
         const vulnerable = !!effectsOf(next, targetId).length || badlyHurt(enemy(next, targetId));
         const modifier = (vulnerable && damage!.vulnerableModifier) || damage!.modifier;
-        next = strike(next, targetId, defending, results, { verb: `uses ${rules.name} on`, modifier, defence: damage!.defence });
+        next = strike(next, targetId, defending, results, {
+          verb: `uses ${rules.name} on`,
+          modifier,
+          defence: damage!.defence,
+        });
         if (effect && isActive(next, targetId)) next = afflict(next, targetId, effect, results);
       }
       return { state: next };
     }
     case 'consumable': {
       const before = state.character;
-      const after = consume(before, before.inventory.find((i) => i.name === action.item)!) as Character;
+      const after = consume(
+        before,
+        before.inventory.find((i) => i.name === action.item)!,
+      ) as Character;
       results.push(`${name} uses ${action.item} (${describeChanges(before, after).join(', ')}).`);
       return { state: { ...state, character: after } };
     }
@@ -351,7 +422,9 @@ function characterTurn(state: AdventureState, action: CharacterAction, defending
         return { state };
       }
       const targetId = standingTarget(state, check.targetId);
-      return { state: strike(state, targetId, defending, results, { verb: `'s gambit (${check.degree}) hits`, modifier }) };
+      return {
+        state: strike(state, targetId, defending, results, { verb: `'s gambit (${check.degree}) hits`, modifier }),
+      };
     }
   }
 }
@@ -389,7 +462,9 @@ function enemyTurn(state: AdventureState, id: string, defending: Set<string>, re
     return state;
   }
   const health = Math.max(0, character.health - dealt);
-  results.push(`${self.name} hits ${character.name}${guarded ? ' through a raised guard' : ''} for ${dealt} (${character.health} → ${health}).`);
+  results.push(
+    `${self.name} hits ${character.name}${guarded ? ' through a raised guard' : ''} for ${dealt} (${character.health} → ${health}).`,
+  );
   const hit = { ...state, character: { ...character, health } };
   const { inflicts } = ENEMY_TYPES[self.type];
   return inflicts && health > 0 ? afflict(hit, CHARACTER, { name: inflicts }, results) : hit;
@@ -401,16 +476,29 @@ interface Blow {
   defence?: 'physical' | 'magical';
 }
 
-function strike(state: AdventureState, targetId: string, defending: Set<string>, results: string[], { verb, modifier, defence = 'physical' }: Blow): AdventureState {
+function strike(
+  state: AdventureState,
+  targetId: string,
+  defending: Set<string>,
+  results: string[],
+  { verb, modifier, defence = 'physical' }: Blow,
+): AdventureState {
   const { name } = state.character;
   const target = enemy(state, targetId);
   const stats = enemyStats(target);
   const guarded = defending.has(targetId);
-  const total = modifier * (guarded ? BALANCE.combat.defend : 1) * damageDealtBy(state, CHARACTER) * damageTakenBy(state, targetId);
-  const dealt = combatDamage(characterSheet(state.character).attackDamage, total, defence === 'magical' ? stats.magicalDefense : stats.physicalDefense);
+  const total =
+    modifier * (guarded ? BALANCE.combat.defend : 1) * damageDealtBy(state, CHARACTER) * damageTakenBy(state, targetId);
+  const dealt = combatDamage(
+    characterSheet(state.character).attackDamage,
+    total,
+    defence === 'magical' ? stats.magicalDefense : stats.physicalDefense,
+  );
   const health = Math.max(0, target.health - dealt);
   const space = verb.startsWith("'") ? '' : ' ';
-  results.push(`${name}${space}${verb} ${target.name}${guarded ? ' through its guard' : ''} for ${dealt} (${target.health} → ${health}).`);
+  results.push(
+    `${name}${space}${verb} ${target.name}${guarded ? ' through its guard' : ''} for ${dealt} (${target.health} → ${health}).`,
+  );
   const next = updateEnemy(state, targetId, { health });
   return health === 0 ? defeat(next, targetId, results) : next;
 }
@@ -424,20 +512,33 @@ function endRound(state: AdventureState, results: string[]): AdventureState {
       if (before <= 0) break;
       const health = Math.max(0, before - effect.strength);
       results.push(`${nameOf(next, id)} suffers ${effect.name} for ${before - health} (${before} → ${health}).`);
-      next = id === CHARACTER ? { ...next, character: { ...next.character, health } } : updateEnemy(next, id, { health });
+      next =
+        id === CHARACTER ? { ...next, character: { ...next.character, health } } : updateEnemy(next, id, { health });
       if (health === 0 && id !== CHARACTER) next = defeat(next, id, results);
     }
     if (id !== CHARACTER && !isActive(next, id)) continue;
-    const remaining = effectsOf(next, id).flatMap((e) => (e.name === 'Stunned' ? [e] : e.roundsLeft > 1 ? [{ ...e, roundsLeft: e.roundsLeft - 1 }] : []));
-    for (const e of effectsOf(next, id)) if (!remaining.some((r) => r.name === e.name)) results.push(`${nameOf(next, id)} is no longer ${e.name}.`);
+    const remaining = effectsOf(next, id).flatMap((e) =>
+      e.name === 'Stunned' ? [e] : e.roundsLeft > 1 ? [{ ...e, roundsLeft: e.roundsLeft - 1 }] : [],
+    );
+    for (const e of effectsOf(next, id))
+      if (!remaining.some((r) => r.name === e.name)) results.push(`${nameOf(next, id)} is no longer ${e.name}.`);
     next = setEffects(next, id, remaining);
   }
   return next;
 }
 
-function afflict(state: AdventureState, id: string, effect: NonNullable<AbilityRules['effect']>, results?: string[]): AdventureState {
+function afflict(
+  state: AdventureState,
+  id: string,
+  effect: NonNullable<AbilityRules['effect']>,
+  results?: string[],
+): AdventureState {
   const rules = STATUS_EFFECTS[effect.name];
-  const added: StatusEffect = { name: effect.name, strength: effect.strength ?? rules.strength, roundsLeft: effect.rounds ?? rules.rounds };
+  const added: StatusEffect = {
+    name: effect.name,
+    strength: effect.strength ?? rules.strength,
+    roundsLeft: effect.rounds ?? rules.rounds,
+  };
   // Suffering an effect again renews it rather than stacking it.
   const effects = [...effectsOf(state, id).filter((e) => e.name !== effect.name), added];
   results?.push(`${nameOf(state, id)} is ${effect.name}.`);
@@ -477,7 +578,10 @@ function endInVictory(state: AdventureState): AdventureState {
     ...before,
     xp: before.xp + levels * xpPerEnemyLevel,
     crowns: before.crowns + levels * crownsPerEnemyLevel,
-    inventory: drops.reduce((inventory, type) => addItem(inventory, { name: type, kind: 'consumable', type, quantity: 1 }), before.inventory),
+    inventory: drops.reduce(
+      (inventory, type) => addItem(inventory, { name: type, kind: 'consumable', type, quantity: 1 }),
+      before.inventory,
+    ),
   };
   const rewards = [...describeChanges(before, character), ...drops.map((d) => `Took ${d}`)];
   const here = currentLocation(state).name;
@@ -491,14 +595,29 @@ function endInVictory(state: AdventureState): AdventureState {
 
 function endInEscape(state: AdventureState): AdventureState {
   const foes = activeEnemies(state).map(({ id }) => enemy(state, id).name);
-  const escaped = addToChronicle(state, `${state.character.name} fled from ${list(foes)} at ${currentLocation(state).name}.`);
-  return { ...escaped, character: { ...escaped.character, statusEffects: [] }, combat: { ...state.combat!, outcome: 'escape' } };
+  const escaped = addToChronicle(
+    state,
+    `${state.character.name} fled from ${list(foes)} at ${currentLocation(state).name}.`,
+  );
+  return {
+    ...escaped,
+    character: { ...escaped.character, statusEffects: [] },
+    combat: { ...state.combat!, outcome: 'escape' },
+  };
 }
 
 function endInDefeat(state: AdventureState): AdventureState {
   const victors = activeEnemies(state).map(({ id }) => enemy(state, id).name);
-  const fallen = addToChronicle(state, `${state.character.name} fell in Combat against ${list(victors)} at ${currentLocation(state).name}.`);
-  return { ...fallen, character: { ...fallen.character, statusEffects: [] }, combat: { ...state.combat!, outcome: 'defeat' }, ending: 'Defeat' };
+  const fallen = addToChronicle(
+    state,
+    `${state.character.name} fell in Combat against ${list(victors)} at ${currentLocation(state).name}.`,
+  );
+  return {
+    ...fallen,
+    character: { ...fallen.character, statusEffects: [] },
+    combat: { ...state.combat!, outcome: 'defeat' },
+    ending: 'Defeat',
+  };
 }
 
 function knownAbility(character: Character, name: string): AbilityRules | undefined {
@@ -526,7 +645,8 @@ const enemy = (state: AdventureState, id: string): Enemy => state.world.enemies.
 
 const nameOf = (state: AdventureState, id: string) => (id === CHARACTER ? state.character.name : enemy(state, id).name);
 
-const healthOf = (state: AdventureState, id: string) => (id === CHARACTER ? state.character.health : enemy(state, id).health);
+const healthOf = (state: AdventureState, id: string) =>
+  id === CHARACTER ? state.character.health : enemy(state, id).health;
 
 function effectsOf(state: AdventureState, id: string): StatusEffect[] {
   if (id === CHARACTER) return state.character.statusEffects;
@@ -540,7 +660,11 @@ function setEffects(state: AdventureState, id: string, statusEffects: StatusEffe
 }
 
 const removeEffect = (state: AdventureState, id: string, name: StatusEffectName) =>
-  setEffects(state, id, effectsOf(state, id).filter((e) => e.name !== name));
+  setEffects(
+    state,
+    id,
+    effectsOf(state, id).filter((e) => e.name !== name),
+  );
 
 function updateEnemy(state: AdventureState, id: string, change: Partial<Enemy>): AdventureState {
   const enemies = state.world.enemies.map((e) => (e.id === id ? { ...e, ...change } : e));

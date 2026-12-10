@@ -18,7 +18,10 @@ export interface RetryLock {
 
 const FAILED: DegreeOfSuccess[] = ['Failure', 'Severe Failure'];
 
-export function isLocked(state: AdventureState, { targetId, attribute }: Pick<CheckHint, 'targetId' | 'attribute'>): boolean {
+export function isLocked(
+  state: AdventureState,
+  { targetId, attribute }: Pick<CheckHint, 'targetId' | 'attribute'>,
+): boolean {
   return state.retryLocks.some((l) => l.targetId === targetId && l.attribute === attribute);
 }
 
@@ -58,7 +61,9 @@ function changed(then: Circumstances, now: Circumstances): boolean {
     then.locationId !== now.locationId ||
     then.level !== now.level ||
     Object.entries(now.items).some(([name, quantity]) => quantity > (then.items[name] ?? 0)) ||
-    Object.entries(then.relationships).some(([id, relationship]) => id in now.relationships && now.relationships[id] !== relationship)
+    Object.entries(then.relationships).some(
+      ([id, relationship]) => id in now.relationships && now.relationships[id] !== relationship,
+    )
   );
 }
 

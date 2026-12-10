@@ -55,13 +55,19 @@ export function AdventurePage({ id }: { id: string }) {
   const openDrawer = useCallback(
     (drawer: DrawerName) => {
       setAdventure((a) => a && { ...a, changedDrawers: a.changedDrawers.filter((d) => d !== drawer) });
-      markDrawerOpened(id, drawer).then((a) => a && setAdventure(a), () => {});
+      markDrawerOpened(id, drawer).then(
+        (a) => a && setAdventure(a),
+        () => {},
+      );
     },
     [id],
   );
 
   const command = async (request: DirectCommandRequest): Promise<string | null> => {
-    const result = await submitDirectCommand(id, request).catch((e: Error) => ({ ok: false as const, message: e.message }));
+    const result = await submitDirectCommand(id, request).catch((e: Error) => ({
+      ok: false as const,
+      message: e.message,
+    }));
     if (!result.ok) return result.message;
     setAdventure(result.adventure);
     return null;
@@ -131,7 +137,8 @@ export function AdventurePage({ id }: { id: string }) {
   );
   const { combat } = adventure;
   // A won or escaped Combat stays on the spread until the Player turns back; a Defeat never leaves it.
-  const onSpread = !!combat && !(combat.outcome !== undefined && combat.outcome !== 'defeat' && leftCombat === combat.round);
+  const onSpread =
+    !!combat && !(combat.outcome !== undefined && combat.outcome !== 'defeat' && leftCombat === combat.round);
 
   return (
     <div className="book">
@@ -156,49 +163,57 @@ export function AdventurePage({ id }: { id: string }) {
           onLeave={() => setLeftCombat(combat.round)}
         />
       ) : (
-      <article className="page">
-        <div className="prose">
-          <Log log={adventure.log} />
-          {live}
-        </div>
+        <article className="page">
+          <div className="prose">
+            <Log log={adventure.log} />
+            {live}
+          </div>
 
-        <section className={`choices ${busy ? 'is-busy' : ''}`} aria-label="What will you do?">
-          <div className="choices-head">What will {firstName} do?</div>
-          <ol>
-            {adventure.suggestedActions.map((s, i) => (
-              <li key={s.label} className={s.locked ? 'is-locked' : undefined}>
-                <button disabled={busy || s.locked} onClick={() => act({ text: s.label, source: 'suggested' }, { kind: 'suggested', index: i })}>
-                  <span className="numeral">{ROMAN[i]}.</span>
-                  <span className="choice-label">{s.label}…</span>
-                  {s.check && (
-                    <span className="choice-hint">
-                      {s.locked
-                        ? `🔒 ${s.check.attribute} already failed here`
-                        : `${s.check.attribute} · ${s.check.difficulty} (${DIFFICULTIES[s.check.difficulty]})`}
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ol>
-          <form className="write" onSubmit={submitCustom}>
-            <input
-              value={custom}
-              onChange={(e) => setCustom(e.target.value)}
-              disabled={busy}
-              placeholder="Or write your own…"
-              aria-label="Write your own action"
-            />
-            <button type="submit" disabled={busy || !custom.trim()}>
-              Do it ➝
-            </button>
-          </form>
-          {error && <p className="slip">{error}</p>}
-        </section>
-        <div ref={endRef} />
-      </article>
+          <section className={`choices ${busy ? 'is-busy' : ''}`} aria-label="What will you do?">
+            <div className="choices-head">What will {firstName} do?</div>
+            <ol>
+              {adventure.suggestedActions.map((s, i) => (
+                <li key={s.label} className={s.locked ? 'is-locked' : undefined}>
+                  <button
+                    disabled={busy || s.locked}
+                    onClick={() => act({ text: s.label, source: 'suggested' }, { kind: 'suggested', index: i })}
+                  >
+                    <span className="numeral">{ROMAN[i]}.</span>
+                    <span className="choice-label">{s.label}…</span>
+                    {s.check && (
+                      <span className="choice-hint">
+                        {s.locked
+                          ? `🔒 ${s.check.attribute} already failed here`
+                          : `${s.check.attribute} · ${s.check.difficulty} (${DIFFICULTIES[s.check.difficulty]})`}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <form className="write" onSubmit={submitCustom}>
+              <input
+                value={custom}
+                onChange={(e) => setCustom(e.target.value)}
+                disabled={busy}
+                placeholder="Or write your own…"
+                aria-label="Write your own action"
+              />
+              <button type="submit" disabled={busy || !custom.trim()}>
+                Do it ➝
+              </button>
+            </form>
+            {error && <p className="slip">{error}</p>}
+          </section>
+          <div ref={endRef} />
+        </article>
       )}
-      <Drawers adventure={adventure} busy={busy || (!!combat && !combat.outcome) || !!adventure.ending} onOpen={openDrawer} onCommand={command} />
+      <Drawers
+        adventure={adventure}
+        busy={busy || (!!combat && !combat.outcome) || !!adventure.ending}
+        onOpen={openDrawer}
+        onCommand={command}
+      />
     </div>
   );
 }

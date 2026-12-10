@@ -49,9 +49,9 @@ export class AdventureStore {
   get(id: string): StoredAdventure | undefined {
     const row = this.db.prepare('SELECT state FROM adventures WHERE id = ?').get(id) as { state: string } | undefined;
     if (!row) return undefined;
-    const log = this.db
-      .prepare('SELECT entry FROM log_entries WHERE adventure_id = ? ORDER BY seq')
-      .all(id) as { entry: string }[];
+    const log = this.db.prepare('SELECT entry FROM log_entries WHERE adventure_id = ? ORDER BY seq').all(id) as {
+      entry: string;
+    }[];
     return { id, state: JSON.parse(row.state), log: log.map((r) => JSON.parse(r.entry)) };
   }
 
@@ -77,9 +77,9 @@ export class AdventureStore {
       this.db
         .prepare('UPDATE adventures SET state = ?, last_played_at = ? WHERE id = ?')
         .run(JSON.stringify(state), this.now().toISOString(), id);
-      const { next } = this.db
-        .prepare('SELECT COUNT(*) AS next FROM log_entries WHERE adventure_id = ?')
-        .get(id) as { next: number };
+      const { next } = this.db.prepare('SELECT COUNT(*) AS next FROM log_entries WHERE adventure_id = ?').get(id) as {
+        next: number;
+      };
       this.appendLog(id, next, entries);
     });
   }

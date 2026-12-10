@@ -9,7 +9,10 @@ const people = async (app: ReturnType<typeof startApp>, id: string) =>
 
 describe('Significant NPCs', () => {
   it('are listed once met, and their memories reach the prompt while they are present', async () => {
-    const tipped = { ...ferryman, toolCalls: [{ tool: 'record_npc_memory', npcId: 'hesk', text: 'Tipped me a silver' }] };
+    const tipped = {
+      ...ferryman,
+      toolCalls: [{ tool: 'record_npc_memory', npcId: 'hesk', text: 'Tipped me a silver' }],
+    };
     const toInn = { ...ferryman, toolCalls: [{ tool: 'move_to', locationId: 'inn' }] };
     const narrator = new ScriptedNarrator([tipped, toInn, ferryman]);
     const app = startApp(narrator);
@@ -29,7 +32,10 @@ describe('Significant NPCs', () => {
   });
 
   it('cannot be flattered into a better Relationship', async () => {
-    const flattered = { ...ferryman, toolCalls: [{ tool: 'shift_relationship', npcId: 'hesk', step: 1, reason: 'Liked the compliment' }] };
+    const flattered = {
+      ...ferryman,
+      toolCalls: [{ tool: 'shift_relationship', npcId: 'hesk', step: 1, reason: 'Liked the compliment' }],
+    };
     const narrator = new ScriptedNarrator([flattered, flattered]);
     const app = startApp(narrator);
     const id = await createAdventure(app);
@@ -38,6 +44,8 @@ describe('Significant NPCs', () => {
 
     expect(narrator.requests[1]?.retry?.errors).toEqual([expect.stringMatching(/only when this action earned it/)]);
     expect(events.at(-1)?.data).toMatchObject({ message: ACTION_NOT_USED_UP, actionConsumed: false });
-    expect((await getAdventure(app, id)).people).toEqual([expect.objectContaining({ name: 'Hesk', relationship: 'Neutral', memories: [] })]);
+    expect((await getAdventure(app, id)).people).toEqual([
+      expect.objectContaining({ name: 'Hesk', relationship: 'Neutral', memories: [] }),
+    ]);
   });
 });

@@ -72,7 +72,10 @@ describe('discarding', () => {
 
 describe('spending an attribute point', () => {
   it('raises the attribute, and the derived statistics and current health with it', () => {
-    const after = succeed(adventureWith({ attributePoints: 2 }), { type: 'spendAttributePoint', attribute: 'Constitution' });
+    const after = succeed(adventureWith({ attributePoints: 2 }), {
+      type: 'spendAttributePoint',
+      attribute: 'Constitution',
+    });
 
     expect(after.character.attributes.Constitution).toBe(6);
     expect(after.character.attributePoints).toBe(1);
@@ -82,7 +85,10 @@ describe('spending an attribute point', () => {
 
 describe('a Direct Command the rules do not allow', () => {
   it.each([
-    ['spending an attribute point the Character does not have', { type: 'spendAttributePoint', attribute: 'Dexterity' }],
+    [
+      'spending an attribute point the Character does not have',
+      { type: 'spendAttributePoint', attribute: 'Dexterity' },
+    ],
     [
       'raising an attribute past the cap of 10',
       { type: 'spendAttributePoint', attribute: 'Dexterity' },

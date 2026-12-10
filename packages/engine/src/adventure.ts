@@ -203,13 +203,24 @@ function applyCommand(state: AdventureState, command: Command): ApplyResult {
         return customCombatAction(state, { ...command, skillCheck });
       }
       // The game loop sends invalid content back to the Narrator, so reaching here with any is a bug.
-      const [error] = contentErrors(state, [...(skillCheck?.leadInToolCalls ?? []), ...(command.toolCalls ?? [])], skillCheck?.check);
+      const [error] = contentErrors(
+        state,
+        [...(skillCheck?.leadInToolCalls ?? []), ...(command.toolCalls ?? [])],
+        skillCheck?.check,
+      );
       if (error) throw new Error(error);
-      const leadIn = applyToolCalls({ ...state, suggestedActions: command.suggestedActions }, skillCheck?.leadInToolCalls);
+      const leadIn = applyToolCalls(
+        { ...state, suggestedActions: command.suggestedActions },
+        skillCheck?.leadInToolCalls,
+      );
       const checked = skillCheck ? chronicleCheck(leadIn.state, skillCheck.check) : leadIn.state;
       const outcome = applyToolCalls(checked, command.toolCalls);
       outcome.state = meetPresentNpcs(outcome.state);
-      const changes = [...leadIn.changes, ...outcome.changes, ...describeChanges(state.character, outcome.state.character)];
+      const changes = [
+        ...leadIn.changes,
+        ...outcome.changes,
+        ...describeChanges(state.character, outcome.state.character),
+      ];
       return {
         state: markChangedDrawers(state, settleRetryLocks(outcome.state, skillCheck?.check)),
         events: [
@@ -248,7 +259,10 @@ function applyCommand(state: AdventureState, command: Command): ApplyResult {
     }
     case 'abandonPlayerAction': {
       const { rolledCheck } = command;
-      return { state: settleRetryLocks(rolledCheck ? chronicleCheck(state, rolledCheck) : state, rolledCheck), events: [] };
+      return {
+        state: settleRetryLocks(rolledCheck ? chronicleCheck(state, rolledCheck) : state, rolledCheck),
+        events: [],
+      };
     }
     case 'openAdventure': {
       // Arriving at the starting location opens a Scene even if the Narrator named none.
@@ -256,10 +270,7 @@ function applyCommand(state: AdventureState, command: Command): ApplyResult {
       const began = addToChronicle(state, `The Adventure began at ${currentLocation(state).name}.`);
       return {
         state: settleRetryLocks({ ...began, suggestedActions: command.suggestedActions }),
-        events: [
-          ...withArrivalScene(state, scenes),
-          { type: 'narrated', text: command.narration },
-        ],
+        events: [...withArrivalScene(state, scenes), { type: 'narrated', text: command.narration }],
       };
     }
   }
@@ -268,14 +279,22 @@ function applyCommand(state: AdventureState, command: Command): ApplyResult {
 // The Skill Check is the Character's turn; the Narrator's second call has already described the whole Round.
 function customCombatAction(
   state: AdventureState,
-  command: Extract<Command, { type: 'resolvePlayerAction' }> & { skillCheck: NonNullable<Extract<Command, { type: 'resolvePlayerAction' }>['skillCheck']> },
+  command: Extract<Command, { type: 'resolvePlayerAction' }> & {
+    skillCheck: NonNullable<Extract<Command, { type: 'resolvePlayerAction' }>['skillCheck']>;
+  },
 ): ApplyResult {
   const { skillCheck, action } = command;
-  const [error] = customCombatActionErrors(state, command.classification, [...(skillCheck.leadInToolCalls ?? []), ...(command.toolCalls ?? [])]);
+  const [error] = customCombatActionErrors(state, command.classification, [
+    ...(skillCheck.leadInToolCalls ?? []),
+    ...(command.toolCalls ?? []),
+  ]);
   if (error) throw new Error(error);
   const resolved = resolveRound(chronicleCheck(state, skillCheck.check), { type: 'custom', check: skillCheck.check });
   // A consequence lands after the Round, and never on a Character it has already felled.
-  const outcome = resolved.outcome === 'defeat' ? { state: resolved.state, events: [], changes: [] } : applyToolCalls(resolved.state, command.toolCalls);
+  const outcome =
+    resolved.outcome === 'defeat'
+      ? { state: resolved.state, events: [], changes: [] }
+      : applyToolCalls(resolved.state, command.toolCalls);
   const next = settleRetryLocks({ ...outcome.state, suggestedActions: command.suggestedActions }, skillCheck.check);
   return {
     state: markChangedDrawers(state, next),
@@ -317,7 +336,11 @@ function applyToolCalls(state: AdventureState, calls: NarratorToolCall[] = []): 
   const applied = calls.reduce<Applied>(
     (applied, call) => {
       const next = applyToolCall(applied.state, call);
-      return { state: next.state, events: [...applied.events, ...next.events], changes: [...applied.changes, ...next.changes] };
+      return {
+        state: next.state,
+        events: [...applied.events, ...next.events],
+        changes: [...applied.changes, ...next.changes],
+      };
     },
     { state, events: [], changes: [] },
   );
@@ -343,7 +366,12 @@ function applyToolCall(state: AdventureState, call: NarratorToolCall): Applied {
       const destination = state.world.locations.find((l) => l.id === call.locationId)!;
       const locations = state.world.locations.map((l) => (l === destination ? { ...l, discovered: true } : l));
       const xp = state.character.xp + (destination.discovered ? 0 : BALANCE.discoveryXp);
-      const moved = { ...state, locationId: destination.id, world: { ...state.world, locations }, character: { ...state.character, xp } };
+      const moved = {
+        ...state,
+        locationId: destination.id,
+        world: { ...state.world, locations },
+        character: { ...state.character, xp },
+      };
       return {
         state: addToChronicle(moved, `${destination.discovered ? 'Travelled to' : 'Discovered'} ${destination.name}.`),
         events: [],
@@ -379,8 +407,14 @@ export function addToChronicle(state: AdventureState, entry: string): AdventureS
   return { ...state, chronicle: [...state.chronicle, entry] };
 }
 
-function chronicleCheck(state: AdventureState, { degree, attribute, targetId, reason }: RolledSkillCheck): AdventureState {
-  return addToChronicle(state, `${/^[AEIOU]/.test(degree) ? 'An' : 'A'} ${degree} on ${attribute} against "${targetId}"${reason ? ` (${reason})` : ''}.`);
+function chronicleCheck(
+  state: AdventureState,
+  { degree, attribute, targetId, reason }: RolledSkillCheck,
+): AdventureState {
+  return addToChronicle(
+    state,
+    `${/^[AEIOU]/.test(degree) ? 'An' : 'A'} ${degree} on ${attribute} against "${targetId}"${reason ? ` (${reason})` : ''}.`,
+  );
 }
 
 export function describeChanges(before: Character, after: Character): string[] {

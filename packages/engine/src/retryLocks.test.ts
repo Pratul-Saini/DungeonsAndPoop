@@ -77,7 +77,14 @@ describe('retry locks', () => {
         action: { text: 'I try the door again', source: 'custom' },
         classification: 'uncertain',
         toolCalls: [
-          { tool: 'request_skill_check', targetId: 'chapel-door', attribute, difficulty: 'Moderate', situationalModifier: 0, reason: '' },
+          {
+            tool: 'request_skill_check',
+            targetId: 'chapel-door',
+            attribute,
+            difficulty: 'Moderate',
+            situationalModifier: 0,
+            reason: '',
+          },
         ],
       });
 
@@ -96,20 +103,25 @@ describe('retry locks', () => {
     {
       change: 'gaining an item',
       after: (s: AdventureState) =>
-        withCharacter(s, { inventory: [...s.character.inventory, { name: 'Oil flask', kind: 'consumable', type: 'Elixir', quantity: 1 }] }),
+        withCharacter(s, {
+          inventory: [...s.character.inventory, { name: 'Oil flask', kind: 'consumable', type: 'Elixir', quantity: 1 }],
+        }),
     },
     {
       change: 'gaining more of an item already carried',
       after: (s: AdventureState) =>
         withCharacter(s, {
-          inventory: s.character.inventory.map((item, i) => (i === 0 ? { ...item, quantity: item.quantity + 1 } : item)),
+          inventory: s.character.inventory.map((item, i) =>
+            i === 0 ? { ...item, quantity: item.quantity + 1 } : item,
+          ),
         }),
     },
     {
       change: 'using up an item and later gaining it back',
-      after: (s: AdventureState) => withCharacter(carryOn(withCharacter(s, { inventory: s.character.inventory.slice(1) })), {
-        inventory: s.character.inventory,
-      }),
+      after: (s: AdventureState) =>
+        withCharacter(carryOn(withCharacter(s, { inventory: s.character.inventory.slice(1) })), {
+          inventory: s.character.inventory,
+        }),
     },
     { change: 'levelling up', after: (s: AdventureState) => withCharacter(s, { level: s.character.level + 1 }) },
     {
@@ -119,7 +131,10 @@ describe('retry locks', () => {
         world: { ...s.world, npcs: s.world.npcs.map((npc) => ({ ...npc, relationship: 'Unfriendly' as const })) },
       }),
     },
-    { change: 'leaving the location and returning', after: (s: AdventureState) => at(carryOn(at(s, 'chapel')), s.locationId) },
+    {
+      change: 'leaving the location and returning',
+      after: (s: AdventureState) => at(carryOn(at(s, 'chapel')), s.locationId),
+    },
   ])('clears the lock on $change', ({ after }) => {
     const locked = attempt(begun.state, 'Failure');
 

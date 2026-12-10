@@ -24,10 +24,9 @@ import { z } from 'zod';
 export const attributeSchema = z.enum(ATTRIBUTES);
 const classSchema = z.enum(CLASS_NAMES);
 // Shape only: the engine owns the point-buy rules.
-const attributesSchema = z.object(Object.fromEntries(ATTRIBUTES.map((a) => [a, z.number()])) as Record<
-  (typeof ATTRIBUTES)[number],
-  z.ZodNumber
->);
+const attributesSchema = z.object(
+  Object.fromEntries(ATTRIBUTES.map((a) => [a, z.number()])) as Record<(typeof ATTRIBUTES)[number], z.ZodNumber>,
+);
 export const difficultySchema = z.enum(Object.keys(DIFFICULTIES) as (keyof typeof DIFFICULTIES)[]);
 
 export const suggestedActionSchema = z.object({
@@ -150,7 +149,13 @@ export type AdventureSummary = z.infer<typeof adventureSummarySchema>;
 export const mapSchema = z.object({
   currentLocationId: z.string(),
   locations: z.array(
-    z.object({ id: z.string(), name: z.string(), description: z.string(), safe: z.boolean(), connections: z.array(z.string()) }),
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      description: z.string(),
+      safe: z.boolean(),
+      connections: z.array(z.string()),
+    }),
   ),
 });
 export type MapView = z.infer<typeof mapSchema>;
@@ -175,7 +180,11 @@ const questSchema = z.object({
   objectives: z.array(z.object({ text: z.string(), done: z.boolean() })),
   paths: z.array(z.object({ name: z.string(), description: z.string(), status: z.enum(PATH_STATUSES) })).optional(),
 });
-export const journalSchema = z.object({ active: z.array(questSchema), completed: z.array(questSchema), failed: z.array(questSchema) });
+export const journalSchema = z.object({
+  active: z.array(questSchema),
+  completed: z.array(questSchema),
+  failed: z.array(questSchema),
+});
 export type JournalView = z.infer<typeof journalSchema>;
 
 const combatOutcomeSchema = z.enum(COMBAT_OUTCOMES);
@@ -202,9 +211,17 @@ export const combatViewSchema = z.object({
   ),
   turnOrder: z.array(z.object({ id: z.string(), name: z.string(), initiative: z.int(), isCharacter: z.boolean() })),
   abilities: z.array(
-    z.object({ name: z.string(), description: z.string(), cost: z.int(), target: z.enum(ABILITY_TARGETS), affordable: z.boolean() }),
+    z.object({
+      name: z.string(),
+      description: z.string(),
+      cost: z.int(),
+      target: z.enum(ABILITY_TARGETS),
+      affordable: z.boolean(),
+    }),
   ),
-  consumables: z.array(z.object({ name: z.string(), type: typeOf(CONSUMABLE_TYPES), quantity: z.int(), usable: z.boolean() })),
+  consumables: z.array(
+    z.object({ name: z.string(), type: typeOf(CONSUMABLE_TYPES), quantity: z.int(), usable: z.boolean() }),
+  ),
   fleeDifficulty: difficultySchema,
 });
 export type CombatView = z.infer<typeof combatViewSchema>;

@@ -48,7 +48,10 @@ describe('announcing a Skill Check', () => {
   });
 
   it('takes no Skill Check for a routine action, and refuses one if the Narrator asks', () => {
-    const routine = { action: { text: 'I sit by the fire', source: 'custom' as const }, classification: 'guaranteed' as const };
+    const routine = {
+      action: { text: 'I sit by the fire', source: 'custom' as const },
+      classification: 'guaranteed' as const,
+    };
 
     expect(announceSkillCheck(adventure, { ...routine, toolCalls: [] })).toEqual({ ok: true });
     expect(announceSkillCheck(adventure, { ...routine, toolCalls: [checkRequest()] }).ok).toBe(false);
@@ -72,7 +75,9 @@ describe('announcing a Skill Check', () => {
     };
 
     expect(announceSkillCheck(adventure, { action: chosen, toolCalls: [checkRequest()] }).ok).toBe(true);
-    expect(announceSkillCheck(adventure, { action: chosen, toolCalls: [checkRequest({ difficulty: 'Hard' })] }).ok).toBe(false);
+    expect(
+      announceSkillCheck(adventure, { action: chosen, toolCalls: [checkRequest({ difficulty: 'Hard' })] }).ok,
+    ).toBe(false);
     expect(announceSkillCheck(adventure, { action: chosen, toolCalls: [] }).ok).toBe(false);
   });
 
@@ -115,7 +120,12 @@ describe('narrating a rolled Skill Check', () => {
     total: 13,
     degree,
   });
-  const consequence = { tool: 'propose_consequence' as const, tier: 'minor' as const, kind: 'complication' as const, reason: 'The latch clatters' };
+  const consequence = {
+    tool: 'propose_consequence' as const,
+    tier: 'minor' as const,
+    kind: 'complication' as const,
+    reason: 'The latch clatters',
+  };
 
   it.each([
     { degree: 'Exceptional Success', without: true, with: false },
@@ -123,10 +133,13 @@ describe('narrating a rolled Skill Check', () => {
     { degree: 'Partial Success', without: false, with: true },
     { degree: 'Failure', without: true, with: true },
     { degree: 'Severe Failure', without: false, with: true },
-  ] as const)('a $degree accepts a response without a consequence: $without, with one: $with', ({ degree, ...accepts }) => {
-    expect(outcomeErrors(rolled(degree), []).length === 0).toBe(accepts.without);
-    expect(outcomeErrors(rolled(degree), [consequence]).length === 0).toBe(accepts.with);
-  });
+  ] as const)(
+    'a $degree accepts a response without a consequence: $without, with one: $with',
+    ({ degree, ...accepts }) => {
+      expect(outcomeErrors(rolled(degree), []).length === 0).toBe(accepts.without);
+      expect(outcomeErrors(rolled(degree), [consequence]).length === 0).toBe(accepts.with);
+    },
+  );
 
   it('refuses a second Skill Check once one has been rolled', () => {
     expect(outcomeErrors(rolled('Success'), [checkRequest()])).not.toEqual([]);

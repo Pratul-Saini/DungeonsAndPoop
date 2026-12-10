@@ -36,13 +36,19 @@ describe('travelling to a connected location', () => {
       { tool: 'start_scene', title: 'Into the Black Water' },
     ]);
 
-    expect(events.filter((e) => e.type === 'sceneStarted')).toEqual([{ type: 'sceneStarted', title: 'Into the Black Water' }]);
+    expect(events.filter((e) => e.type === 'sceneStarted')).toEqual([
+      { type: 'sceneStarted', title: 'Into the Black Water' },
+    ]);
   });
 });
 
 describe('a proposed move', () => {
   it.each([
-    ['a location not connected to the current one', [{ tool: 'move_to', locationId: 'crypt' }], /"crypt" is not connected/],
+    [
+      'a location not connected to the current one',
+      [{ tool: 'move_to', locationId: 'crypt' }],
+      /"crypt" is not connected/,
+    ],
     [
       'more than one move',
       [
@@ -55,7 +61,14 @@ describe('a proposed move', () => {
       'a move alongside a Skill Check',
       [
         { tool: 'move_to', locationId: 'chapel' },
-        { tool: 'request_skill_check', targetId: 'reeds', attribute: 'Dexterity', difficulty: 'Easy', situationalModifier: 0, reason: '' },
+        {
+          tool: 'request_skill_check',
+          targetId: 'reeds',
+          attribute: 'Dexterity',
+          difficulty: 'Easy',
+          situationalModifier: 0,
+          reason: '',
+        },
       ],
       /Skill Check/,
     ],

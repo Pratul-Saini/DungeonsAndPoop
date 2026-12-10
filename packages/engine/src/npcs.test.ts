@@ -34,12 +34,20 @@ describe('a Relationship shift', () => {
       { tool: 'shift_relationship', npcId: 'mira', step: -1, reason: 'Tracked mud across her floor' },
     ]);
 
-    expect(npc(state, 'mira')).toMatchObject({ relationship: 'Unfriendly', memories: ['Tracked mud across her floor'] });
+    expect(npc(state, 'mira')).toMatchObject({
+      relationship: 'Unfriendly',
+      memories: ['Tracked mud across her floor'],
+    });
     expect(events.at(-1)).toEqual({ type: 'stateChanged', changes: ['Mira Vell: Neutral → Unfriendly'] });
   });
 });
 
-const shift = (step: 1 | -1): NarratorToolCall => ({ tool: 'shift_relationship', npcId: 'mira', step, reason: 'Fixed her leaking roof' });
+const shift = (step: 1 | -1): NarratorToolCall => ({
+  tool: 'shift_relationship',
+  npcId: 'mira',
+  step,
+  reason: 'Fixed her leaking roof',
+});
 const checked = (degree: DegreeOfSuccess): RolledSkillCheck => ({
   targetId: 'roof',
   attribute: 'Dexterity',
@@ -65,20 +73,36 @@ describe('raising a Relationship', () => {
 
   it('needs no backing to go down, but moves at most one step per action', () => {
     expect(npcCallErrors(adventure(), [shift(-1)])).toEqual([]);
-    expect(npcCallErrors(adventure(), [shift(-1), shift(-1)])).toEqual([expect.stringMatching(/one step per Player Action/)]);
+    expect(npcCallErrors(adventure(), [shift(-1), shift(-1)])).toEqual([
+      expect.stringMatching(/one step per Player Action/),
+    ]);
   });
 });
 
 describe('killing a Significant NPC', () => {
-  const person = (id: string, locationId: string, allies: string[] = []) => ({ ...skeleton.significantNpcs[0]!, id, name: id, locationId, allies });
+  const person = (id: string, locationId: string, allies: string[] = []) => ({
+    ...skeleton.significantNpcs[0]!,
+    id,
+    name: id,
+    locationId,
+    allies,
+  });
   const world = beginAdventure(wren, {
     ...skeleton,
-    significantNpcs: [person('mira', 'saltmarsh', ['brother']), person('regular', 'saltmarsh'), person('brother', 'crypt'), person('stranger', 'chapel')],
+    significantNpcs: [
+      person('mira', 'saltmarsh', ['brother']),
+      person('regular', 'saltmarsh'),
+      person('brother', 'crypt'),
+      person('stranger', 'chapel'),
+    ],
   });
   if (!world.ok) throw new Error(world.errors.join('\n'));
   const regularIsFriendly = {
     ...world.state,
-    world: { ...world.state.world, npcs: world.state.world.npcs.map((n) => (n.id === 'regular' ? { ...n, relationship: 'Friendly' as const } : n)) },
+    world: {
+      ...world.state.world,
+      npcs: world.state.world.npcs.map((n) => (n.id === 'regular' ? { ...n, relationship: 'Friendly' as const } : n)),
+    },
   };
   const stabbed = { ...checked('Success'), targetId: 'mira', attribute: 'Dexterity' as const };
   const kill: NarratorToolCall = { tool: 'kill_npc', npcId: 'mira', reason: 'Stabbed in the back' };
@@ -106,7 +130,25 @@ describe('killing a Significant NPC', () => {
   });
 
   it.each([
-    ['remembers before being created', [{ tool: 'record_npc_memory', npcId: 'patron', text: 'Hi' }, { tool: 'create_entity', entity: { kind: 'npc', id: 'patron', name: 'A patron', description: '', role: '', personality: '', motivations: '', knowledge: '' } }]],
+    [
+      'remembers before being created',
+      [
+        { tool: 'record_npc_memory', npcId: 'patron', text: 'Hi' },
+        {
+          tool: 'create_entity',
+          entity: {
+            kind: 'npc',
+            id: 'patron',
+            name: 'A patron',
+            description: '',
+            role: '',
+            personality: '',
+            motivations: '',
+            knowledge: '',
+          },
+        },
+      ],
+    ],
     ['is killed twice', [kill, kill]],
   ] as [string, NarratorToolCall[]][])('refuses an NPC who %s in the same action', (_, calls) => {
     expect(npcCallErrors(regularIsFriendly, calls, stabbed)).toHaveLength(1);
@@ -122,7 +164,10 @@ describe('the People drawer', () => {
   it('lists only the Significant NPCs the Character has met, with their Relationship and memories', () => {
     const begun = beginAdventure(wren, {
       ...skeleton,
-      significantNpcs: [...skeleton.significantNpcs, { ...skeleton.significantNpcs[0]!, id: 'sexton', name: 'The Sexton', locationId: 'chapel' }],
+      significantNpcs: [
+        ...skeleton.significantNpcs,
+        { ...skeleton.significantNpcs[0]!, id: 'sexton', name: 'The Sexton', locationId: 'chapel' },
+      ],
     });
     if (!begun.ok) throw new Error(begun.errors.join('\n'));
     const opened = begun.state;

@@ -54,8 +54,15 @@ describe('crossing an XP threshold', () => {
 
     expect(events.flatMap((e) => (e.type === 'levelledUp' ? [e.level] : []))).toEqual([2, 3, 4, 5]);
     expect(state.character).toMatchObject({ level: 5, xp: 790, attributePoints: 8 });
-    expect(state.character.abilities.map((a) => a.name)).toEqual(['Backstab', 'Evasion', 'Poisoned Blade', 'Assassinate']);
-    expect(events.find((e) => e.type === 'levelledUp' && e.level === 3)).toMatchObject({ changes: expect.arrayContaining(['Learned Poisoned Blade']) });
+    expect(state.character.abilities.map((a) => a.name)).toEqual([
+      'Backstab',
+      'Evasion',
+      'Poisoned Blade',
+      'Assassinate',
+    ]);
+    expect(events.find((e) => e.type === 'levelledUp' && e.level === 3)).toMatchObject({
+      changes: expect.arrayContaining(['Learned Poisoned Blade']),
+    });
     expect(characterSheet(state.character).xpToNextLevel).toBeUndefined();
   });
 
@@ -80,12 +87,18 @@ describe('crossing an XP threshold', () => {
       narration: 'It lunges.',
       suggestedActions: [],
       toolCalls: [
-        { tool: 'create_entity', entity: { kind: 'enemy', id: 'rat', name: 'rat', description: 'A rat.', type: 'Skulker', tier: 'weak' } },
+        {
+          tool: 'create_entity',
+          entity: { kind: 'enemy', id: 'rat', name: 'rat', description: 'A rat.', type: 'Skulker', tier: 'weak' },
+        },
         { tool: 'start_combat', enemyIds: ['rat'] },
       ],
       classification: 'guaranteed',
     }).state;
-    const nearlyDead = { ...ambushed, world: { ...ambushed.world, enemies: ambushed.world.enemies.map((e) => ({ ...e, health: 1 })) } };
+    const nearlyDead = {
+      ...ambushed,
+      world: { ...ambushed.world, enemies: ambushed.world.enemies.map((e) => ({ ...e, health: 1 })) },
+    };
 
     const { state, events } = apply(nearlyDead, {
       type: 'resolveCombatRound',

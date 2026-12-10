@@ -94,11 +94,56 @@ export interface EnemyType {
 
 // Level-1 stat blocks; the Narrator dresses them as anything from wolves to cultists.
 export const ENEMY_TYPES = {
-  Brute: { behaviour: 'aggressive', health: 12, damage: 6, physicalDefense: 1, magicalDefense: 0, dexterity: 5, drop: 'Healing Potion', inflicts: null },
-  Guardian: { behaviour: 'defensive', health: 14, damage: 5, physicalDefense: 3, magicalDefense: 1, dexterity: 4, drop: null, inflicts: null },
-  Schemer: { behaviour: 'intelligent', health: 9, damage: 5, physicalDefense: 1, magicalDefense: 2, dexterity: 6, drop: 'Restorative Tonic', inflicts: 'Weakened' },
-  Skulker: { behaviour: 'cowardly', health: 8, damage: 4, physicalDefense: 0, magicalDefense: 0, dexterity: 7, drop: null, inflicts: 'Poisoned' },
-  Mender: { behaviour: 'support', health: 9, damage: 3, physicalDefense: 0, magicalDefense: 3, dexterity: 5, drop: 'Elixir', inflicts: null },
+  Brute: {
+    behaviour: 'aggressive',
+    health: 12,
+    damage: 6,
+    physicalDefense: 1,
+    magicalDefense: 0,
+    dexterity: 5,
+    drop: 'Healing Potion',
+    inflicts: null,
+  },
+  Guardian: {
+    behaviour: 'defensive',
+    health: 14,
+    damage: 5,
+    physicalDefense: 3,
+    magicalDefense: 1,
+    dexterity: 4,
+    drop: null,
+    inflicts: null,
+  },
+  Schemer: {
+    behaviour: 'intelligent',
+    health: 9,
+    damage: 5,
+    physicalDefense: 1,
+    magicalDefense: 2,
+    dexterity: 6,
+    drop: 'Restorative Tonic',
+    inflicts: 'Weakened',
+  },
+  Skulker: {
+    behaviour: 'cowardly',
+    health: 8,
+    damage: 4,
+    physicalDefense: 0,
+    magicalDefense: 0,
+    dexterity: 7,
+    drop: null,
+    inflicts: 'Poisoned',
+  },
+  Mender: {
+    behaviour: 'support',
+    health: 9,
+    damage: 3,
+    physicalDefense: 0,
+    magicalDefense: 3,
+    dexterity: 5,
+    drop: 'Elixir',
+    inflicts: null,
+  },
 } as const satisfies Record<string, EnemyType>;
 export type EnemyTypeName = keyof typeof ENEMY_TYPES;
 
@@ -322,7 +367,12 @@ export interface ClassAbility extends Ability {
   level: number;
 }
 
-const ability = ({ name, description, cost }: AbilityRules, level = 1): ClassAbility => ({ name, description, cost, level });
+const ability = ({ name, description, cost }: AbilityRules, level = 1): ClassAbility => ({
+  name,
+  description,
+  cost,
+  level,
+});
 
 export interface CharacterClass {
   resource: Resource;
@@ -350,7 +400,12 @@ export const CLASSES: Record<ClassName, CharacterClass> = {
       healingPotions,
     ],
     recommendedSpread: { Strength: 8, Dexterity: 5, Constitution: 7, Intelligence: 3, Wisdom: 5, Charisma: 5 },
-    abilities: [ability(ABILITIES['Power Strike']), ability(ABILITIES.Guard), ability(ABILITIES.Cleave, 3), ability(ABILITIES.Sunder, 5)],
+    abilities: [
+      ability(ABILITIES['Power Strike']),
+      ability(ABILITIES.Guard),
+      ability(ABILITIES.Cleave, 3),
+      ability(ABILITIES.Sunder, 5),
+    ],
   },
   Rogue: {
     resource: 'Stamina',
@@ -377,6 +432,11 @@ export const CLASSES: Record<ClassName, CharacterClass> = {
       healingPotions,
     ],
     recommendedSpread: { Strength: 3, Dexterity: 5, Constitution: 5, Intelligence: 8, Wisdom: 7, Charisma: 5 },
-    abilities: [ability(ABILITIES.Fireball), ability(ABILITIES['Ice Bolt']), ability(ABILITIES['Arcane Ward'], 3), ability(ABILITIES.Meteor, 5)],
+    abilities: [
+      ability(ABILITIES.Fireball),
+      ability(ABILITIES['Ice Bolt']),
+      ability(ABILITIES['Arcane Ward'], 3),
+      ability(ABILITIES.Meteor, 5),
+    ],
   },
 };

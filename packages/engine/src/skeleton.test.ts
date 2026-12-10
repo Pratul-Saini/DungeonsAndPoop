@@ -13,15 +13,35 @@ describe('validating an Adventure Skeleton', () => {
       { locations: [location('saltmarsh', ['chapel'], true), location('chapel', []), location('crypt', [])] },
       /crypt.*cannot be reached/,
     ],
-    ['a connection to a missing location', { locations: [...valid.locations.slice(0, 2), location('crypt', ['moon'])] }, /moon/],
+    [
+      'a connection to a missing location',
+      { locations: [...valid.locations.slice(0, 2), location('crypt', ['moon'])] },
+      /moon/,
+    ],
     ['a missing starting location', { startingLocationId: 'harbour' }, /starting location "harbour"/],
     ['no Safe Location', { locations: valid.locations.map((l) => ({ ...l, safe: false })) }, /Safe Location/],
-    ['a single path', { mainQuest: { ...valid.mainQuest, paths: valid.mainQuest.paths.slice(0, 1) } }, /at least 2 paths/],
+    [
+      'a single path',
+      { mainQuest: { ...valid.mainQuest, paths: valid.mainQuest.paths.slice(0, 1) } },
+      /at least 2 paths/,
+    ],
     ['an unplaced boss', { boss: { ...valid.boss, locationId: 'void' } }, /boss.*"void"/],
-    ['an unplaced Significant NPC', { significantNpcs: [{ ...valid.significantNpcs[0]!, locationId: 'void' }] }, /Mira Vell.*"void"/],
+    [
+      'an unplaced Significant NPC',
+      { significantNpcs: [{ ...valid.significantNpcs[0]!, locationId: 'void' }] },
+      /Mira Vell.*"void"/,
+    ],
     ['no Significant NPCs', { significantNpcs: [] }, /Significant NPC/],
-    ['an ally who is not a Significant NPC', { significantNpcs: [{ ...valid.significantNpcs[0]!, allies: ['nobody'] }] }, /Mira Vell.*"nobody"/],
-    ['duplicate location ids', { locations: [...valid.locations, location('chapel', ['saltmarsh'])] }, /chapel.*more than once/],
+    [
+      'an ally who is not a Significant NPC',
+      { significantNpcs: [{ ...valid.significantNpcs[0]!, allies: ['nobody'] }] },
+      /Mira Vell.*"nobody"/,
+    ],
+    [
+      'duplicate location ids',
+      { locations: [...valid.locations, location('chapel', ['saltmarsh'])] },
+      /chapel.*more than once/,
+    ],
   ])('rejects %s', (_, change, error) => {
     expect(skeletonErrors({ ...valid, ...change }).join('\n')).toMatch(error);
   });

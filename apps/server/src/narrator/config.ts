@@ -34,7 +34,11 @@ function echoNarrator(): NarratorModel {
     ({ adventure, playerAction, skillCheck, combatRound }) => {
       if (combatRound && !skillCheck) {
         const ended = combatRound.outcome ? ' The Combat is over.' : '';
-        return { narration: `Round ${combatRound.round}: ${combatRound.results.join(' ')}${ended}`, suggestedActions, toolCalls: [] };
+        return {
+          narration: `Round ${combatRound.round}: ${combatRound.results.join(' ')}${ended}`,
+          suggestedActions,
+          toolCalls: [],
+        };
       }
       if (playerAction.text === FIGHT) {
         const id = `lurker-${adventure.world.enemies.length + 1}`;
@@ -42,7 +46,17 @@ function echoNarrator(): NarratorModel {
           narration: 'Something heavy rises from the reeds, dripping and furious.',
           suggestedActions,
           toolCalls: [
-            { tool: 'create_entity', entity: { kind: 'enemy', id, name: 'Reed Lurker', description: 'Mud and teeth.', type: 'Brute', tier: 'weak' } },
+            {
+              tool: 'create_entity',
+              entity: {
+                kind: 'enemy',
+                id,
+                name: 'Reed Lurker',
+                description: 'Mud and teeth.',
+                type: 'Brute',
+                tier: 'weak',
+              },
+            },
             { tool: 'start_combat', enemyIds: [id] },
           ],
         };
@@ -53,14 +67,20 @@ function echoNarrator(): NarratorModel {
         return {
           narration: `It ends in ${skillCheck.degree.toLowerCase()}. The marsh takes note.${round}`,
           suggestedActions,
-          toolCalls: fellShort ? [{ tool: 'propose_consequence', tier: 'minor', kind: 'harm', reason: 'A splinter of rotten oak' }] : [],
+          toolCalls: fellShort
+            ? [{ tool: 'propose_consequence', tier: 'minor', kind: 'harm', reason: 'A splinter of rotten oak' }]
+            : [],
         };
       }
       if (playerAction.text === TRAVEL) {
         const exits = currentLocation(adventure).connections;
         // Varies the path taken, so repeated travel wanders rather than going back and forth.
         const locationId = exits[adventure.chronicle.length % exits.length]!;
-        return { narration: 'You follow the path through the reeds.', suggestedActions, toolCalls: [{ tool: 'move_to', locationId }] };
+        return {
+          narration: 'You follow the path through the reeds.',
+          suggestedActions,
+          toolCalls: [{ tool: 'move_to', locationId }],
+        };
       }
       const foe = inCombat(adventure) && adventure.combat!.enemies.find((e) => e.state === 'active');
       if (foe && playerAction.source === 'custom') {
@@ -68,7 +88,16 @@ function echoNarrator(): NarratorModel {
           narration: `You try it: “${playerAction.text}”.`,
           suggestedActions,
           classification: 'uncertain',
-          toolCalls: [{ tool: 'request_skill_check', targetId: foe.id, attribute: 'Dexterity', difficulty: 'Moderate', situationalModifier: 0, reason: 'A gambit mid-Combat' }],
+          toolCalls: [
+            {
+              tool: 'request_skill_check',
+              targetId: foe.id,
+              attribute: 'Dexterity',
+              difficulty: 'Moderate',
+              situationalModifier: 0,
+              reason: 'A gambit mid-Combat',
+            },
+          ],
         };
       }
       const check = playerAction.check;

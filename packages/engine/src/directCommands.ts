@@ -17,19 +17,26 @@ export function applyDirectCommand(state: AdventureState, command: DirectCommand
   if (command.type === 'spendAttributePoint') {
     const changed = spendAttributePoint(character, command.attribute);
     if (typeof changed === 'string') return refuse(changed);
-    return { ok: true, state: markChangedDrawers(state, settleRetryLocks({ ...state, character: changed }), 'character') };
+    return {
+      ok: true,
+      state: markChangedDrawers(state, settleRetryLocks({ ...state, character: changed }), 'character'),
+    };
   }
   const item = character.inventory.find((i) => i.name === command.item);
   if (!item) return refuse(`${character.name} has no ${command.item}.`);
   const changed = changeInventory(character, item, command.type);
   if (typeof changed === 'string') return refuse(changed);
-  return { ok: true, state: markChangedDrawers(state, settleRetryLocks({ ...state, character: changed }), 'inventory') };
+  return {
+    ok: true,
+    state: markChangedDrawers(state, settleRetryLocks({ ...state, character: changed }), 'inventory'),
+  };
 }
 
 function spendAttributePoint(character: Character, attribute: Attribute): Character | string {
   const points = character.attributePoints ?? 0;
   if (points < 1) return `${character.name} has no attribute points to spend.`;
-  if (character.attributes[attribute] >= BALANCE.attributeCap) return `${attribute} is already at its cap of ${BALANCE.attributeCap}.`;
+  if (character.attributes[attribute] >= BALANCE.attributeCap)
+    return `${attribute} is already at its cap of ${BALANCE.attributeCap}.`;
   return withRaisedMaximums(character, {
     ...character,
     attributes: { ...character.attributes, [attribute]: character.attributes[attribute] + 1 },
@@ -44,7 +51,9 @@ function changeInventory(character: Character, item: Item, type: ItemCommand['ty
       if (item.equipped) return `${item.name} is already equipped.`;
       return withInventory(
         character,
-        character.inventory.map((i) => (i === item ? { ...i, equipped: true } : i.kind === item.kind ? unequipped(i) : i)),
+        character.inventory.map((i) =>
+          i === item ? { ...i, equipped: true } : i.kind === item.kind ? unequipped(i) : i,
+        ),
       );
     case 'unequip':
       if (item.kind === 'consumable' || !item.equipped) return `${item.name} is not equipped.`;

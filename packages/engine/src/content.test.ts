@@ -47,10 +47,17 @@ describe('a container opened for the first time', () => {
     const dagger = state.character.inventory.find((i) => i.name === 'Eelbone Dagger')!;
     const equipped = { ...state.character, inventory: [{ ...dagger, equipped: true }] };
 
-    expect(state.character.inventory).toContainEqual({ name: 'Healing Potion', kind: 'consumable', type: 'Healing Potion', quantity: 3 });
+    expect(state.character.inventory).toContainEqual({
+      name: 'Healing Potion',
+      kind: 'consumable',
+      type: 'Healing Potion',
+      quantity: 3,
+    });
     // Dagger 4 + Dexterity modifier 3 + Uncommon 1.
     expect(characterSheet(equipped).attackDamage).toBe(8);
-    expect(state.world.containers).toEqual([{ id: 'strongbox', name: 'a smuggler’s strongbox', locationId: 'saltmarsh', items: [] }]);
+    expect(state.world.containers).toEqual([
+      { id: 'strongbox', name: 'a smuggler’s strongbox', locationId: 'saltmarsh', items: [] },
+    ]);
   });
 });
 
@@ -58,14 +65,23 @@ describe('an opened container', () => {
   it('keeps what is left in it, and cannot be filled again, so taken loot never reappears', () => {
     const looted = act(adventure(), [strongbox, take('Eelbone Dagger')]);
 
-    expect(contentErrors(looted, [strongbox])).toEqual([expect.stringMatching(/already opened and now holds Healing Potion/)]);
-    expect(contentErrors(looted, [take('Eelbone Dagger')])).toEqual(['a smuggler’s strongbox holds no Eelbone Dagger.']);
+    expect(contentErrors(looted, [strongbox])).toEqual([
+      expect.stringMatching(/already opened and now holds Healing Potion/),
+    ]);
+    expect(contentErrors(looted, [take('Eelbone Dagger')])).toEqual([
+      'a smuggler’s strongbox holds no Eelbone Dagger.',
+    ]);
   });
 });
 
 const chestWith = (rarity: Rarity): NarratorToolCall => ({
   tool: 'create_entity',
-  entity: { kind: 'container', id: 'reliquary', name: 'a reliquary', contents: [{ name: 'Saint’s Blade', kind: 'weapon', type: 'Sword', rarity }] },
+  entity: {
+    kind: 'container',
+    id: 'reliquary',
+    name: 'a reliquary',
+    contents: [{ name: 'Saint’s Blade', kind: 'weapon', type: 'Sword', rarity }],
+  },
 });
 const atLevel = (level: number) => ({ ...adventure(), character: { ...wren, level } });
 
@@ -81,7 +97,9 @@ describe('rarity bands', () => {
   });
 
   it('allow a Legendary item only as the boss’s drop or a main-quest reward', () => {
-    expect(contentErrors(atLevel(5), [chestWith('Legendary')])).toEqual([expect.stringMatching(/boss's drop or a main-quest reward/)]);
+    expect(contentErrors(atLevel(5), [chestWith('Legendary')])).toEqual([
+      expect.stringMatching(/boss's drop or a main-quest reward/),
+    ]);
     expect(allowedRarities(1, 'bossDrop')).toContain('Legendary');
     expect(allowedRarities(1, 'mainQuestReward')).toContain('Legendary');
   });
@@ -91,7 +109,12 @@ describe('transferring an item', () => {
   it.each([
     ['from a container somewhere else', 'chapel', [take('Eelbone Dagger')], /no container "strongbox" here/],
     ['that was never there', 'saltmarsh', [take('Crown of the Deep')], /holds no Crown of the Deep/],
-    ['between two containers', 'saltmarsh', [{ tool: 'transfer_item', item: 'Healing Potion', from: 'strongbox', to: 'reliquary' }], /one end must be/],
+    [
+      'between two containers',
+      'saltmarsh',
+      [{ tool: 'transfer_item', item: 'Healing Potion', from: 'strongbox', to: 'reliquary' }],
+      /one end must be/,
+    ],
   ] as [string, string, NarratorToolCall[], RegExp][])('is refused %s', (_, locationId, calls, error) => {
     const opened = { ...act(adventure(), [strongbox]), locationId };
     expect(contentErrors(opened, calls)).toEqual([expect.stringMatching(error)]);
@@ -100,15 +123,25 @@ describe('transferring an item', () => {
   it('refuses a second, different item under a name already held', () => {
     const decoy: NarratorToolCall = {
       tool: 'create_entity',
-      entity: { kind: 'container', id: 'crate', name: 'a crate', contents: [{ name: 'Dagger', kind: 'weapon', type: 'Dagger', rarity: 'Common' }] },
+      entity: {
+        kind: 'container',
+        id: 'crate',
+        name: 'a crate',
+        contents: [{ name: 'Dagger', kind: 'weapon', type: 'Dagger', rarity: 'Common' }],
+      },
     };
-    expect(contentErrors(adventure(), [decoy, { tool: 'transfer_item', item: 'Dagger', from: 'crate', to: 'character' }])).toEqual([
-      'Wren Ashdown already holds a Dagger.',
-    ]);
+    expect(
+      contentErrors(adventure(), [decoy, { tool: 'transfer_item', item: 'Dagger', from: 'crate', to: 'character' }]),
+    ).toEqual(['Wren Ashdown already holds a Dagger.']);
   });
 
   it('leaves one item at a time in a container, where it stays, unequipped', () => {
-    const leave = (item: string): NarratorToolCall => ({ tool: 'transfer_item', item, from: 'character', to: 'strongbox' });
+    const leave = (item: string): NarratorToolCall => ({
+      tool: 'transfer_item',
+      item,
+      from: 'character',
+      to: 'strongbox',
+    });
     const state = act(adventure(), [strongbox, leave('Dagger'), leave('Healing Potion')]);
 
     expect(state.character.inventory.map(({ name, quantity }) => [name, quantity])).toEqual([
@@ -123,7 +156,10 @@ describe('transferring an item', () => {
   });
 });
 
-const rolled = (degree: RolledSkillCheck['degree'], difficulty: RolledSkillCheck['difficulty'] = 'Hard'): RolledSkillCheck => ({
+const rolled = (
+  degree: RolledSkillCheck['degree'],
+  difficulty: RolledSkillCheck['difficulty'] = 'Hard',
+): RolledSkillCheck => ({
   targetId: 'eel-trap',
   attribute: 'Dexterity',
   difficulty,
@@ -135,7 +171,11 @@ const rolled = (degree: RolledSkillCheck['degree'], difficulty: RolledSkillCheck
   total: 17,
   degree,
 });
-const reward = (tier: 'minor' | 'moderate' | 'major'): NarratorToolCall => ({ tool: 'propose_reward', tier, reason: 'Freed the eel trap' });
+const reward = (tier: 'minor' | 'moderate' | 'major'): NarratorToolCall => ({
+  tool: 'propose_reward',
+  tier,
+  reason: 'Freed the eel trap',
+});
 
 describe('a proposed reward', () => {
   it('is turned by the engine into XP and crowns, and chronicled', () => {
@@ -157,11 +197,19 @@ describe('a proposed reward', () => {
   it.each([
     ['without a Skill Check', [reward('minor')], undefined, /succeeded in this same action/],
     ['after a Failure', [reward('minor')], rolled('Failure'), /succeeded in this same action/],
-    ['above what the Difficulty justifies', [reward('major')], rolled('Success', 'Easy'), /Easy challenge earns at most a minor/],
+    [
+      'above what the Difficulty justifies',
+      [reward('major')],
+      rolled('Success', 'Easy'),
+      /Easy challenge earns at most a minor/,
+    ],
     ['twice in one action', [reward('minor'), reward('minor')], rolled('Success'), /at most one reward/],
-  ] as [string, NarratorToolCall[], RolledSkillCheck | undefined, RegExp][])('is refused %s', (_, calls, check, error) => {
-    expect(contentErrors(adventure(), calls, check)).toContainEqual(expect.stringMatching(error));
-  });
+  ] as [string, NarratorToolCall[], RolledSkillCheck | undefined, RegExp][])(
+    'is refused %s',
+    (_, calls, check, error) => {
+      expect(contentErrors(adventure(), calls, check)).toContainEqual(expect.stringMatching(error));
+    },
+  );
 });
 
 describe('a created Enemy', () => {
@@ -171,14 +219,20 @@ describe('a created Enemy', () => {
     [5, 'strong', 4],
   ] as const)('for a level %i Character, a %s one is level %i, below the boss', (level, tier, enemyLevel) => {
     const state = act(atLevel(level), [
-      { tool: 'create_entity', entity: { kind: 'enemy', id: 'eel', name: 'Marsh Eel', description: 'Teeth.', type: 'Skulker', tier } },
+      {
+        tool: 'create_entity',
+        entity: { kind: 'enemy', id: 'eel', name: 'Marsh Eel', description: 'Teeth.', type: 'Skulker', tier },
+      },
     ]);
     expect(state.world.enemies[0]?.level).toBe(enemyLevel);
   });
 
   it('has every number derived from its type and level, starting at full health', () => {
     const state = act(atLevel(3), [
-      { tool: 'create_entity', entity: { kind: 'enemy', id: 'brute', name: 'Bog Ogre', description: 'Huge.', type: 'Brute', tier: 'standard' } },
+      {
+        tool: 'create_entity',
+        entity: { kind: 'enemy', id: 'brute', name: 'Bog Ogre', description: 'Huge.', type: 'Brute', tier: 'standard' },
+      },
     ]);
     expect(state.world.enemies[0]).toMatchObject({ level: 3, health: 20, locationId: 'saltmarsh' });
     expect(enemyStats(state.world.enemies[0]!)).toEqual({
@@ -197,11 +251,23 @@ describe('a created NPC', () => {
   it('stays at the current location as a Neutral NPC, and its id cannot be reused', () => {
     const npc: NarratorToolCall = {
       tool: 'create_entity',
-      entity: { kind: 'npc', id: 'tam', name: 'Tam', description: 'A patron.', role: 'Eel-catcher', personality: 'Gruff', motivations: 'Lost his boat.', knowledge: 'Where the boat sank.' },
+      entity: {
+        kind: 'npc',
+        id: 'tam',
+        name: 'Tam',
+        description: 'A patron.',
+        role: 'Eel-catcher',
+        personality: 'Gruff',
+        motivations: 'Lost his boat.',
+        knowledge: 'Where the boat sank.',
+      },
     };
     const state = act(adventure(), [npc]);
 
-    expect(state.world.npcs.find((n) => n.id === 'tam')).toMatchObject({ locationId: 'saltmarsh', relationship: 'Neutral' });
+    expect(state.world.npcs.find((n) => n.id === 'tam')).toMatchObject({
+      locationId: 'saltmarsh',
+      relationship: 'Neutral',
+    });
     expect(contentErrors(state, [npc])).toEqual([expect.stringMatching(/"tam" is already in use/)]);
   });
 });

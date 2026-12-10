@@ -58,7 +58,9 @@ export function LibraryPage() {
             </li>
           ))}
         </ol>
-        {adventures?.length === 0 && <p className="shelf-empty">The shelf is empty. Every legend starts with a blank volume.</p>}
+        {adventures?.length === 0 && (
+          <p className="shelf-empty">The shelf is empty. Every legend starts with a blank volume.</p>
+        )}
       </main>
     </div>
   );

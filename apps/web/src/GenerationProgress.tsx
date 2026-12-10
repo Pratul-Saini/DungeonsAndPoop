@@ -48,7 +48,9 @@ export function GenerationProgress({
                   {STEP_LABELS[step]}
                   {(state === 'working' || state === 'retrying') && '…'}
                 </div>
-                {state === 'retrying' && <div className="gen-note">The Narrator lost the thread and is trying again.</div>}
+                {state === 'retrying' && (
+                  <div className="gen-note">The Narrator lost the thread and is trying again.</div>
+                )}
                 {state === 'done' && reveal && <div className="gen-reveal">{reveal}</div>}
               </div>
             </li>

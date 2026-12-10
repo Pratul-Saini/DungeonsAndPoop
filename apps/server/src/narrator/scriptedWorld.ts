@@ -7,13 +7,38 @@ import type { narratorResponseSchema } from './model.ts';
 export const drownedBell = {
   world: {
     title: 'The Drowned Bell',
-    premise: 'Beneath the marsh, a chapel bell no one has rung in forty years has begun to toll, and the tide rises with it.',
+    premise:
+      'Beneath the marsh, a chapel bell no one has rung in forty years has begun to toll, and the tide rises with it.',
     startingLocationId: 'ferry',
     locations: [
-      { id: 'ferry', name: 'Saltmarsh Ferry', description: 'A rotting landing where the reeds whisper.', safe: false, connections: ['inn', 'chapel'] },
-      { id: 'inn', name: 'The Gull & Lantern', description: 'A low, warm inn that smells of peat smoke.', safe: true, connections: ['ferry'] },
-      { id: 'chapel', name: 'The Drowned Chapel', description: 'Half-sunk, its pews float in black water.', safe: false, connections: ['crypt'] },
-      { id: 'crypt', name: "The Tidewarden's Crypt", description: 'A flooded stair down into silence.', safe: false, connections: [] },
+      {
+        id: 'ferry',
+        name: 'Saltmarsh Ferry',
+        description: 'A rotting landing where the reeds whisper.',
+        safe: false,
+        connections: ['inn', 'chapel'],
+      },
+      {
+        id: 'inn',
+        name: 'The Gull & Lantern',
+        description: 'A low, warm inn that smells of peat smoke.',
+        safe: true,
+        connections: ['ferry'],
+      },
+      {
+        id: 'chapel',
+        name: 'The Drowned Chapel',
+        description: 'Half-sunk, its pews float in black water.',
+        safe: false,
+        connections: ['crypt'],
+      },
+      {
+        id: 'crypt',
+        name: "The Tidewarden's Crypt",
+        description: 'A flooded stair down into silence.',
+        safe: false,
+        connections: [],
+      },
     ],
   },
   quest: {

@@ -3,7 +3,11 @@ import { DiceLedger } from './DiceLedger.tsx';
 
 export type Source = Extract<LogEntry, { kind: 'action' }>['source'];
 
-const MARGIN_NOTES: Record<Source, string> = { custom: 'in your own words', suggested: 'your choice', combat: 'in Combat' };
+const MARGIN_NOTES: Record<Source, string> = {
+  custom: 'in your own words',
+  suggested: 'your choice',
+  combat: 'in Combat',
+};
 
 export function Log({ log }: { log: LogEntry[] }) {
   let sceneOpened = false;

@@ -41,7 +41,17 @@ export function Meter({ value, max, kind }: { value: number; max: number; kind: 
   );
 }
 
-export function Stat({ label, value, max, kind }: { label: string; value: number; max?: number; kind: 'hp' | 'rp' | 'xp' }) {
+export function Stat({
+  label,
+  value,
+  max,
+  kind,
+}: {
+  label: string;
+  value: number;
+  max?: number;
+  kind: 'hp' | 'rp' | 'xp';
+}) {
   return (
     <span className="stat">
       <span className="stat-k">{label}</span>
@@ -107,7 +117,11 @@ export function Drawers({
               <span className="ribbon-glyph">{d.glyph}</span>
               <span className="ribbon-label">{d.label}</span>
               {fresh && <span className="ribbon-dot" title="Changed since you last looked" />}
-              {unspent && <span className="ribbon-points" title="Attribute points to spend">+</span>}
+              {unspent && (
+                <span className="ribbon-points" title="Attribute points to spend">
+                  +
+                </span>
+              )}
             </button>
           );
         })}
@@ -166,7 +180,8 @@ function CharacterDrawer({
       <h3>Attributes</h3>
       {points > 0 && (
         <p className="small">
-          <strong>{points}</strong> attribute point{points === 1 ? '' : 's'} to spend, up to {BALANCE.attributeCap} in each.
+          <strong>{points}</strong> attribute point{points === 1 ? '' : 's'} to spend, up to {BALANCE.attributeCap} in
+          each.
         </p>
       )}
       {error && <p className="slip">{error}</p>}
@@ -181,7 +196,11 @@ function CharacterDrawer({
               <td className="mod">{signed(sheet.modifiers[a])}</td>
               {points > 0 && (
                 <td>
-                  <button disabled={busy || c.attributes[a] >= BALANCE.attributeCap} onClick={() => spend(a)} aria-label={`Raise ${a}`}>
+                  <button
+                    disabled={busy || c.attributes[a] >= BALANCE.attributeCap}
+                    onClick={() => spend(a)}
+                    aria-label={`Raise ${a}`}
+                  >
                     +
                   </button>
                 </td>
@@ -313,7 +332,9 @@ function InventoryDrawer({
                       )}
                       <button
                         disabled={busy}
-                        onClick={() => window.confirm(`Discard ${item.name} for good?`) && run({ type: 'discard', item: item.name })}
+                        onClick={() =>
+                          window.confirm(`Discard ${item.name} for good?`) && run({ type: 'discard', item: item.name })
+                        }
                       >
                         Discard
                       </button>

@@ -88,7 +88,8 @@ export const STEP_DEFINITIONS: Steps & Record<GenerationStep, unknown> = {
   quest: {
     schema: questStepSchema,
     check: (quest, { locations = [] }) => questErrors(quest, locations),
-    reveal: ({ mainQuest, boss }) => `${mainQuest.name}: ${plural(mainQuest.paths.length, 'path')} · the boss, ${boss.name}`,
+    reveal: ({ mainQuest, boss }) =>
+      `${mainQuest.name}: ${plural(mainQuest.paths.length, 'path')} · the boss, ${boss.name}`,
   },
   npcs: {
     schema: npcsStepSchema,
@@ -101,6 +102,8 @@ export const STEP_DEFINITIONS: Steps & Record<GenerationStep, unknown> = {
   opening: {
     schema: narratorResponseSchema,
     check: ({ toolCalls }) =>
-      toolCalls.some((c) => c.tool !== 'start_scene') ? ['The opening page only opens a Scene: propose no other tool calls.'] : [],
+      toolCalls.some((c) => c.tool !== 'start_scene')
+        ? ['The opening page only opens a Scene: propose no other tool calls.']
+        : [],
   },
 };

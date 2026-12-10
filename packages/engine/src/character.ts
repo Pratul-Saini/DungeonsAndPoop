@@ -94,7 +94,10 @@ export function createCharacter(creation: CharacterCreation): CreateCharacterRes
     abilities: abilitiesLearnedAt(creation.class, 1),
     statusEffects: [],
   };
-  return { ok: true, character: { ...character, health: maxHealth(character), resourcePoints: maxResourcePoints(character) } };
+  return {
+    ok: true,
+    character: { ...character, health: maxHealth(character), resourcePoints: maxResourcePoints(character) },
+  };
 }
 
 export function characterSheet(character: Character): CharacterSheet {
@@ -110,7 +113,10 @@ export function characterSheet(character: Character): CharacterSheet {
     maxHealth: maxHealth(character),
     resourcePoints: character.resourcePoints,
     maxResourcePoints: maxResourcePoints(character),
-    modifiers: Object.fromEntries(ATTRIBUTES.map((a) => [a, attributeModifier(attributes[a])])) as Record<Attribute, number>,
+    modifiers: Object.fromEntries(ATTRIBUTES.map((a) => [a, attributeModifier(attributes[a])])) as Record<
+      Attribute,
+      number
+    >,
     xp: character.xp,
     xpToNextLevel: BALANCE.xpCurve[character.level],
     attackDamage: scaled(weapon.baseDamage + weaponBonus, attributeModifier(attributes[weapon.scaling])),
@@ -131,7 +137,9 @@ function scaled(base: number, modifier: number): number {
 }
 
 export function abilitiesLearnedAt(className: ClassName, level: number): Ability[] {
-  return CLASSES[className].abilities.filter((a) => a.level === level).map(({ name, description, cost }) => ({ name, description, cost }));
+  return CLASSES[className].abilities
+    .filter((a) => a.level === level)
+    .map(({ name, description, cost }) => ({ name, description, cost }));
 }
 
 // A higher maximum is felt at once, so growing never leaves the Character worse off than before.

@@ -17,7 +17,15 @@ export interface Person {
 export function peopleMet({ world }: AdventureState): Person[] {
   return world.npcs
     .filter((n) => n.met)
-    .map(({ id, name, description, role, relationship, memories, alive }) => ({ id, name, description, role, relationship, memories, alive }));
+    .map(({ id, name, description, role, relationship, memories, alive }) => ({
+      id,
+      name,
+      description,
+      role,
+      relationship,
+      memories,
+      alive,
+    }));
 }
 
 export function meetPresentNpcs(state: AdventureState): AdventureState {
@@ -28,7 +36,11 @@ export function meetPresentNpcs(state: AdventureState): AdventureState {
 
 // Checks one action's calls in order, so someone created or killed earlier in it counts.
 // The check is the action's rolled Skill Check, if any. Messages are fed back to the Narrator on a retry.
-export function npcCallErrors(state: AdventureState, toolCalls: NarratorToolCall[], check?: RolledSkillCheck): string[] {
+export function npcCallErrors(
+  state: AdventureState,
+  toolCalls: NarratorToolCall[],
+  check?: RolledSkillCheck,
+): string[] {
   const errors: string[] = [];
   let { locationId } = state;
   const whereabouts = new Map(state.world.npcs.map((n) => [n.id, n.alive ? n.locationId : undefined]));
@@ -52,12 +64,16 @@ export function npcCallErrors(state: AdventureState, toolCalls: NarratorToolCall
       shifted.add(npcId);
       // Flattery alone cannot win anyone over.
       if (call.step === 1 && !succeeded(check)) {
-        errors.push(`Raise "${npcId}"'s Relationship only when this action earned it with a Skill Check that succeeded.`);
+        errors.push(
+          `Raise "${npcId}"'s Relationship only when this action earned it with a Skill Check that succeeded.`,
+        );
       }
     }
     if (call.tool === 'kill_npc') {
       if (where !== locationId || !succeeded(check) || check.targetId !== npcId) {
-        errors.push(`Kill "${npcId}" only when they are here and a Skill Check against "${npcId}" succeeded in this action.`);
+        errors.push(
+          `Kill "${npcId}" only when they are here and a Skill Check against "${npcId}" succeeded in this action.`,
+        );
       }
       whereabouts.set(npcId, undefined);
     }
@@ -80,15 +96,23 @@ export function applyNpcCall(state: AdventureState, call: NpcToolCall): { state:
 
 function kill(state: AdventureState, victim: Npc, reason: string): { state: AdventureState; changes: string[] } {
   const here = currentLocation(state);
-  let next = addToChronicle(updateNpc(state, victim.id, { alive: false }), `Killed ${victim.name} at ${here.name}: ${reason}.`);
+  let next = addToChronicle(
+    updateNpc(state, victim.id, { alive: false }),
+    `Killed ${victim.name} at ${here.name}: ${reason}.`,
+  );
   const changes = [`Killed ${victim.name}`];
-  const allies = new Set([...(victim.allies ?? []), ...state.world.npcs.filter((n) => n.allies?.includes(victim.id)).map((n) => n.id)]);
+  const allies = new Set([
+    ...(victim.allies ?? []),
+    ...state.world.npcs.filter((n) => n.allies?.includes(victim.id)).map((n) => n.id),
+  ]);
   for (const npc of state.world.npcs) {
     if (npc === victim || !npc.alive) continue;
     const ally = allies.has(npc.id);
     const witness = npc.locationId === here.id;
     if (!ally && !witness) continue;
-    const memory = witness ? `Saw the Character kill ${victim.name}.` : `Learned that the Character killed ${victim.name}.`;
+    const memory = witness
+      ? `Saw the Character kill ${victim.name}.`
+      : `Learned that the Character killed ${victim.name}.`;
     const reaction = ally ? 'Hostile' : lower(npc.relationship, 'Unfriendly');
     const reacted = setRelationship(remember(next, npc, memory), npc.id, reaction);
     next = reacted.state;
@@ -97,11 +121,18 @@ function kill(state: AdventureState, victim: Npc, reason: string): { state: Adve
   return { state: next, changes };
 }
 
-function setRelationship(state: AdventureState, id: string, relationship: Relationship): { state: AdventureState; changes: string[] } {
+function setRelationship(
+  state: AdventureState,
+  id: string,
+  relationship: Relationship,
+): { state: AdventureState; changes: string[] } {
   const npc = state.world.npcs.find((n) => n.id === id)!;
   if (npc.relationship === relationship) return { state, changes: [] };
   const note = `${npc.name}: ${npc.relationship} → ${relationship}`;
-  return { state: addToChronicle(updateNpc(state, id, { relationship }), `${npc.name} became ${relationship}.`), changes: [note] };
+  return {
+    state: addToChronicle(updateNpc(state, id, { relationship }), `${npc.name} became ${relationship}.`),
+    changes: [note],
+  };
 }
 
 function remember(state: AdventureState, npc: Npc, memory: string): AdventureState {

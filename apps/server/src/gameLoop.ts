@@ -141,13 +141,18 @@ export async function takePlayerAction(
     emit({ type: 'skillCheckResolved', check });
     // In Combat the check is the Character's turn, so this one call also describes the Round it settles.
     const combatRound = fighting ? describeRound(resolveRound(adventure.state, { type: 'custom', check })) : undefined;
-    const second = await narrate({ ...request, skillCheck: check, ...(combatRound && { combatRound }) }, narrator, emit, (r) => [
-      ...outcomeErrors(check, r.toolCalls),
-      ...customCombatActionErrors(adventure.state, first.classification, r.toolCalls),
-      ...travelErrors(adventure.state, r.toolCalls),
-      // With the first response's calls, which are applied before these.
-      ...contentErrors(adventure.state, [...first.toolCalls, ...r.toolCalls], check),
-    ]);
+    const second = await narrate(
+      { ...request, skillCheck: check, ...(combatRound && { combatRound }) },
+      narrator,
+      emit,
+      (r) => [
+        ...outcomeErrors(check, r.toolCalls),
+        ...customCombatActionErrors(adventure.state, first.classification, r.toolCalls),
+        ...travelErrors(adventure.state, r.toolCalls),
+        // With the first response's calls, which are applied before these.
+        ...contentErrors(adventure.state, [...first.toolCalls, ...r.toolCalls], check),
+      ],
+    );
     if (!second) {
       const kept = keepFailedRoll(adventure, check, store, emit);
       return kept ? undefined : notUsedUp();
@@ -172,7 +177,8 @@ export async function takePlayerAction(
 
 export const ROLL_STANDS = 'The Narrator lost the thread, but the roll stands: the Round is entered as it fell.';
 
-export const ROUND_ONLY_DESCRIBED = 'A Combat Round is only described: propose no tool calls, the engine has applied everything.';
+export const ROUND_ONLY_DESCRIBED =
+  'A Combat Round is only described: propose no tool calls, the engine has applied everything.';
 
 // The engine resolves the Round first, so the Narrator's one call (ADR-0003) only describes it.
 export async function takeCombatRound(
@@ -188,7 +194,10 @@ export async function takeCombatRound(
     fleeRoll = rollSkillCheck(announced, dice);
     emit({ type: 'skillCheckResolved', check: fleeRoll });
   }
-  const resolved = resolveRound(adventure.state, fleeRoll ? { type: 'flee', check: fleeRoll } : (choice as Exclude<CombatChoice, { type: 'flee' }>));
+  const resolved = resolveRound(
+    adventure.state,
+    fleeRoll ? { type: 'flee', check: fleeRoll } : (choice as Exclude<CombatChoice, { type: 'flee' }>),
+  );
   const request: NarratorRequest = {
     adventure: adventure.state,
     recentExchanges: recentExchanges(adventure.log),
@@ -198,7 +207,10 @@ export async function takeCombatRound(
   const narrated = await narrate(request, narrator, emit, (r) => (r.toolCalls.length ? [ROUND_ONLY_DESCRIBED] : []));
   if (!narrated && !fleeRoll) return emit({ type: 'error', message: ACTION_NOT_USED_UP, actionConsumed: false });
   // A roll the Player has seen cannot be taken back, so the Round stands with its ledger as the account.
-  const described = narrated ?? { narration: resolved.results.join(' '), suggestedActions: adventure.state.suggestedActions };
+  const described = narrated ?? {
+    narration: resolved.results.join(' '),
+    suggestedActions: adventure.state.suggestedActions,
+  };
 
   emit({ type: 'narratorStatus', status: 'enteringChanges' });
   const { state, events } = apply(adventure.state, {
@@ -338,7 +350,9 @@ function toLogEntry(event: AdventureEvent): LogEntry {
     case 'sceneStarted':
       return { kind: 'scene', title: event.title };
     case 'narrated':
-      return event.refusal ? { kind: 'narration', text: event.text, refusal: true } : { kind: 'narration', text: event.text };
+      return event.refusal
+        ? { kind: 'narration', text: event.text, refusal: true }
+        : { kind: 'narration', text: event.text };
     case 'skillChecked':
       return { kind: 'skillCheck', check: event.check };
     case 'stateChanged':

@@ -130,7 +130,11 @@ export function CreateCharacterPage() {
               <span className={`points ${remaining === 0 ? 'is-spent' : ''}`}>
                 {remaining} of {POINT_BUY.points} points left
               </span>
-              <button type="button" className="link-button" onClick={() => setAttributes({ ...chosen.recommendedSpread })}>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => setAttributes({ ...chosen.recommendedSpread })}
+              >
                 Use the recommended {className} spread
               </button>
             </div>

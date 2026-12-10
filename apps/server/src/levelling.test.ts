@@ -11,7 +11,14 @@ describe('levelling up', () => {
         narration: 'You set your shoulder to the capstan.',
         suggestedActions: [{ label: 'Push' }, { label: 'Give up' }],
         toolCalls: [
-          { tool: 'request_skill_check', targetId: 'capstan', attribute: 'Strength', difficulty: 'Hard', situationalModifier: 0, reason: '' },
+          {
+            tool: 'request_skill_check',
+            targetId: 'capstan',
+            attribute: 'Strength',
+            difficulty: 'Hard',
+            situationalModifier: 0,
+            reason: '',
+          },
         ],
         classification: 'uncertain',
       },

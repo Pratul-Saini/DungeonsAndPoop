@@ -138,7 +138,8 @@ export function buildApp({ narrator, store, dice = d20, logger = false }: AppOpt
   const idleAdventure = (id: string, reply: FastifyReply) => {
     const adventure = store.get(id);
     if (!adventure) reply.code(404).send({ message: 'No such Adventure' });
-    else if (actionsInFlight.has(id)) reply.code(409).send({ message: 'Wait for the Narrator to finish your last action' });
+    else if (actionsInFlight.has(id))
+      reply.code(409).send({ message: 'Wait for the Narrator to finish your last action' });
     else return adventure;
     return undefined;
   };
@@ -167,7 +168,12 @@ export function buildApp({ narrator, store, dice = d20, logger = false }: AppOpt
 
   app.post(
     '/api/adventures/:id/drawers/:drawer/opened',
-    { schema: { params: drawerParamsSchema, response: { 200: adventureViewSchema, 404: messageSchema, 409: messageSchema } } },
+    {
+      schema: {
+        params: drawerParamsSchema,
+        response: { 200: adventureViewSchema, 404: messageSchema, 409: messageSchema },
+      },
+    },
     async (req, reply) => {
       const { id, drawer } = req.params;
       const adventure = idleAdventure(id, reply);
@@ -195,7 +201,11 @@ const ENDED = 'This Adventure has ended';
 type Take = (adventure: StoredAdventure, emit: (event: PlayerActionEvent) => void) => Promise<void>;
 
 // Undefined when the request names a suggestion no longer on offer.
-function startAction(request: PlayerActionRequest, state: AdventureState, deps: Required<Pick<AppOptions, 'narrator' | 'store' | 'dice'>>): Take | undefined {
+function startAction(
+  request: PlayerActionRequest,
+  state: AdventureState,
+  deps: Required<Pick<AppOptions, 'narrator' | 'store' | 'dice'>>,
+): Take | undefined {
   if (request.kind === 'combat') return (adventure, emit) => takeCombatRound(adventure, request.choice, deps, emit);
   const playerAction = toPlayerAction(request, state);
   return playerAction && ((adventure, emit) => takePlayerAction(adventure, playerAction, deps, emit));
@@ -206,11 +216,15 @@ function refusalOf(request: PlayerActionRequest, state: AdventureState): string 
   if (state.ending) return ENDED;
   if (request.kind === 'combat') return combatChoiceErrors(state, request.choice)[0];
   // A custom action is the one way off the menu, and it takes the Character's turn.
-  if (inCombat(state) && request.kind !== 'custom') return 'You are in the middle of a Combat: choose from its menu, or try something of your own';
+  if (inCombat(state) && request.kind !== 'custom')
+    return 'You are in the middle of a Combat: choose from its menu, or try something of your own';
   return undefined;
 }
 
-function toPlayerAction(request: Exclude<PlayerActionRequest, { kind: 'combat' }>, state: AdventureState): PlayerAction | undefined {
+function toPlayerAction(
+  request: Exclude<PlayerActionRequest, { kind: 'combat' }>,
+  state: AdventureState,
+): PlayerAction | undefined {
   if (request.kind === 'custom') return { text: request.text, source: 'custom' };
   const suggestion = state.suggestedActions[request.index];
   if (!suggestion || suggestion.locked) return undefined;

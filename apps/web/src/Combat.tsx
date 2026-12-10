@@ -54,18 +54,24 @@ export function CombatSpread({ adventure, combat, busy, live, error, onChoose, o
         {pending && <p className="targeting">☞ Choose a target for {pending.label}, or pick it again to cancel.</p>}
         <ul className="enemies">
           {combat.enemies.map((enemy) => (
-            <EnemyCard key={enemy.id} enemy={enemy} targetable={targeting && enemy.state === 'active'} onTarget={() => strike(enemy)} />
+            <EnemyCard
+              key={enemy.id}
+              enemy={enemy}
+              targetable={targeting && enemy.state === 'active'}
+              onTarget={() => strike(enemy)}
+            />
           ))}
         </ul>
 
         <h3 className="leaf-sub">{character.name}</h3>
         <div className="self">
           <div>
-            <span className="stat-k">Health</span> <Meter value={sheet.health} max={sheet.maxHealth} kind="hp" /> <Flash value={sheet.health} /> /{' '}
-            {sheet.maxHealth}
+            <span className="stat-k">Health</span> <Meter value={sheet.health} max={sheet.maxHealth} kind="hp" />{' '}
+            <Flash value={sheet.health} /> / {sheet.maxHealth}
           </div>
           <div>
-            <span className="stat-k">{character.resource}</span> <Meter value={sheet.resourcePoints} max={sheet.maxResourcePoints} kind="rp" />{' '}
+            <span className="stat-k">{character.resource}</span>{' '}
+            <Meter value={sheet.resourcePoints} max={sheet.maxResourcePoints} kind="rp" />{' '}
             <Flash value={sheet.resourcePoints} /> / {sheet.maxResourcePoints}
           </div>
           <div className="small">
@@ -107,7 +113,11 @@ export function CombatSpread({ adventure, combat, busy, live, error, onChoose, o
           <div className={`picker ${busy ? 'is-busy' : ''}`}>
             <div className="choices-head">Your turn: choose an action</div>
             <div className="acts">
-              <button className={`act ${pending?.label === attack.label ? 'is-pending' : ''}`} disabled={busy} onClick={() => toggle(attack)}>
+              <button
+                className={`act ${pending?.label === attack.label ? 'is-pending' : ''}`}
+                disabled={busy}
+                onClick={() => toggle(attack)}
+              >
                 <span className="act-label">
                   Attack <span className="act-tgt">☞</span>
                 </span>
@@ -121,7 +131,13 @@ export function CombatSpread({ adventure, combat, busy, live, error, onChoose, o
                 const cost = `${ability.cost} ${character.resource}`;
                 const use = () => {
                   if (ability.target === 'enemy') {
-                    toggle({ label: ability.name, choose: (e) => [{ type: 'ability', ability: ability.name, targetId: e.id }, `${ability.name} ${e.name}`] });
+                    toggle({
+                      label: ability.name,
+                      choose: (e) => [
+                        { type: 'ability', ability: ability.name, targetId: e.id },
+                        `${ability.name} ${e.name}`,
+                      ],
+                    });
                   } else onChoose({ type: 'ability', ability: ability.name }, ability.name);
                 };
                 return (
@@ -156,7 +172,9 @@ export function CombatSpread({ adventure, combat, busy, live, error, onChoose, o
               ))}
               <button className="act" disabled={busy} onClick={() => onChoose({ type: 'flee' }, 'Flee')}>
                 <span className="act-label">Flee</span>
-                <span className="act-desc">A Dexterity Skill Check, {combat.fleeDifficulty}. Fail and the Enemies still act.</span>
+                <span className="act-desc">
+                  A Dexterity Skill Check, {combat.fleeDifficulty}. Fail and the Enemies still act.
+                </span>
               </button>
             </div>
             {pending && (

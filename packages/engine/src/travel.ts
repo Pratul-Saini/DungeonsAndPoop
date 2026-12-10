@@ -38,7 +38,9 @@ export function travelErrors(state: AdventureState, toolCalls: NarratorToolCall[
   if (moves.length > 1) errors.push('Propose at most one move_to per response.');
   const here = currentLocation(state);
   if (!here.connections.includes(move.locationId)) {
-    errors.push(`"${move.locationId}" is not connected to ${here.name}; move only to one of its exits: ${here.connections.join(', ')}.`);
+    errors.push(
+      `"${move.locationId}" is not connected to ${here.name}; move only to one of its exits: ${here.connections.join(', ')}.`,
+    );
   }
   // The roll belongs to where the attempt is made; the move can follow once the result is known.
   if (toolCalls.some((c) => c.tool === 'request_skill_check')) {

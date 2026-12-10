@@ -39,7 +39,10 @@ describe('travelling', () => {
   });
 
   it('sends a move along no known connection back to the Narrator, and applies nothing of it', async () => {
-    const narrator = new ScriptedNarrator([{ ...ferryman, toolCalls: [{ tool: 'move_to', locationId: 'crypt' }] }, ferryman]);
+    const narrator = new ScriptedNarrator([
+      { ...ferryman, toolCalls: [{ tool: 'move_to', locationId: 'crypt' }] },
+      ferryman,
+    ]);
     const app = startApp(narrator);
     const id = await createAdventure(app);
 

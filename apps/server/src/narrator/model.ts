@@ -64,8 +64,18 @@ const id = z.string().min(1).max(40);
 
 // Strict, so a Narrator that writes a number is told to drop it rather than having it quietly ignored (ADR-0002).
 const itemIdentitySchema = z.discriminatedUnion('kind', [
-  z.strictObject({ name: z.string().min(1).max(60), kind: z.literal('weapon'), type: typeOf(WEAPON_TYPES), rarity: z.enum(RARITIES) }),
-  z.strictObject({ name: z.string().min(1).max(60), kind: z.literal('armor'), type: typeOf(ARMOR_TYPES), rarity: z.enum(RARITIES) }),
+  z.strictObject({
+    name: z.string().min(1).max(60),
+    kind: z.literal('weapon'),
+    type: typeOf(WEAPON_TYPES),
+    rarity: z.enum(RARITIES),
+  }),
+  z.strictObject({
+    name: z.string().min(1).max(60),
+    kind: z.literal('armor'),
+    type: typeOf(ARMOR_TYPES),
+    rarity: z.enum(RARITIES),
+  }),
   z.strictObject({ name: z.string().min(1).max(60), kind: z.literal('consumable'), type: typeOf(CONSUMABLE_TYPES) }),
 ]);
 
@@ -88,7 +98,9 @@ const entityIdentitySchema = z.discriminatedUnion('kind', [
       id,
       name: z.string().min(1).max(60),
       description: z.string().max(300),
-      type: typeOf(ENEMY_TYPES).describe('Brute aggressive, Guardian defensive, Schemer intelligent, Skulker cowardly, Mender support.'),
+      type: typeOf(ENEMY_TYPES).describe(
+        'Brute aggressive, Guardian defensive, Schemer intelligent, Skulker cowardly, Mender support.',
+      ),
       tier: z.enum(ENEMY_TIERS).describe('How dangerous it is for the Character: weak, standard or strong.'),
     })
     .describe('A hostile creature or person met here.'),
@@ -108,7 +120,10 @@ const entityIdentitySchema = z.discriminatedUnion('kind', [
       description: z.string().max(300),
       giverId: id.optional().describe('Id of the Significant NPC who asked for it.'),
       tier: z.enum(REWARD_TIERS).describe('How big the task is; the engine sets the reward from it.'),
-      objectives: z.array(z.strictObject({ id, text: z.string().min(1).max(120) })).min(1).max(3),
+      objectives: z
+        .array(z.strictObject({ id, text: z.string().min(1).max(120) }))
+        .min(1)
+        .max(3),
     })
     .describe('A side quest the Character has just agreed to take on.'),
 ]);
@@ -118,7 +133,10 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
     .object({ tool: z.literal('start_scene'), title: z.string().min(1).max(80) })
     .describe('Open a new Scene with a chapter title, when the place or situation changes decisively.'),
   z
-    .object({ tool: z.literal('move_to'), locationId: z.string().min(1).describe('Id of one of the exits of the current location.') })
+    .object({
+      tool: z.literal('move_to'),
+      locationId: z.string().min(1).describe('Id of one of the exits of the current location.'),
+    })
     .describe('The Character leaves for a connected location. At most one, and never alongside a Skill Check.'),
   z
     .object({
@@ -151,7 +169,9 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
     .describe('The Character takes an item from a container here, or leaves one in it.'),
   z
     .object({ tool: z.literal('propose_reward'), tier: z.enum(REWARD_TIERS), reason: z.string().min(1).max(120) })
-    .describe('Reward for a challenge overcome by a successful Skill Check in this action; the engine sets the XP and crowns.'),
+    .describe(
+      'Reward for a challenge overcome by a successful Skill Check in this action; the engine sets the XP and crowns.',
+    ),
   z
     .object({
       tool: z.literal('shift_relationship'),
@@ -167,9 +187,14 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
     .describe('Something a Significant NPC will remember about the Character, from their point of view.'),
   z
     .object({ tool: z.literal('kill_npc'), npcId: id, reason: z.string().min(1).max(120) })
-    .describe('A Significant NPC here dies, only after a Skill Check against them succeeded in this action. Witnesses and allies will react.'),
+    .describe(
+      'A Significant NPC here dies, only after a Skill Check against them succeeded in this action. Witnesses and allies will react.',
+    ),
   z
-    .object({ tool: z.literal('start_combat'), enemyIds: z.array(id).min(1).describe('Ids of Enemies here, created earlier if new.') })
+    .object({
+      tool: z.literal('start_combat'),
+      enemyIds: z.array(id).min(1).describe('Ids of Enemies here, created earlier if new.'),
+    })
     .describe('Combat breaks out against Enemies here; the engine runs it Round by Round from the Player’s choices.'),
   z
     .object({
@@ -177,8 +202,14 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
       questId: id,
       reason: z.string().min(1).max(120).describe('What happened, for the Chronicle.'),
       completeObjective: id.optional().describe('Id of an objective the Character has just achieved.'),
-      addObjective: z.object({ id, text: z.string().min(1).max(120) }).optional().describe('A task the quest has just revealed.'),
-      status: z.enum(['Completed', 'Failed']).optional().describe('Once the quest is done, or can no longer be done. Final.'),
+      addObjective: z
+        .object({ id, text: z.string().min(1).max(120) })
+        .optional()
+        .describe('A task the quest has just revealed.'),
+      status: z
+        .enum(['Completed', 'Failed'])
+        .optional()
+        .describe('Once the quest is done, or can no longer be done. Final.'),
       pathId: id.optional().describe('The main-quest path that completed it.'),
       blockPath: id.optional().describe('A main-quest path that can no longer be taken.'),
     })
@@ -187,7 +218,10 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
 
 // narration comes first so a streaming adapter can emit it before the rest of the JSON arrives.
 export const narratorResponseSchema = z.object({
-  narration: z.string().min(1).describe('Second-person prose describing what happens. Never states numbers or changes to the sheets.'),
+  narration: z
+    .string()
+    .min(1)
+    .describe('Second-person prose describing what happens. Never states numbers or changes to the sheets.'),
   suggestedActions: z
     .array(suggestedActionSchema)
     .min(2)

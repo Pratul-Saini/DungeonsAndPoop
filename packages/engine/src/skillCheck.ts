@@ -42,7 +42,10 @@ const FELL_SHORT: DegreeOfSuccess[] = ['Partial Success', 'Failure', 'Severe Fai
 
 // Checks the Narrator's first response, so the Skill Check is fixed before the die is rolled.
 // Messages are fed back to the Narrator on a retry, so they say what to fix.
-export function announceSkillCheck(state: AdventureState, { action, classification, toolCalls }: NarratorProposal): AnnounceResult {
+export function announceSkillCheck(
+  state: AdventureState,
+  { action, classification, toolCalls }: NarratorProposal,
+): AnnounceResult {
   const requests = toolCalls.filter((c): c is SkillCheckRequest => c.tool === 'request_skill_check');
   const [request] = requests;
   const errors: string[] = [];
@@ -70,7 +73,14 @@ export function announceSkillCheck(state: AdventureState, { action, classificati
     errors.push('propose_consequence only follows a rolled Skill Check that fell short of Success.');
   }
   const { min, max } = BALANCE.situationalModifier;
-  if (request && !(Number.isInteger(request.situationalModifier) && request.situationalModifier >= min && request.situationalModifier <= max)) {
+  if (
+    request &&
+    !(
+      Number.isInteger(request.situationalModifier) &&
+      request.situationalModifier >= min &&
+      request.situationalModifier <= max
+    )
+  ) {
     errors.push(`situationalModifier must be a whole number from ${min} to ${max}.`);
   }
   if (errors.length) return { ok: false, errors };

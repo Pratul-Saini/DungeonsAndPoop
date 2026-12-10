@@ -81,7 +81,10 @@ describe('submitting a custom Player Action', () => {
     firstNarration.resolve();
     expect((await first).statusCode).toBe(200);
     expect((await submit(app, id, 'I pay for passage')).statusCode).toBe(200);
-    expect(narrator.requests.map((r) => r.playerAction.text)).toEqual(['I ask who rings the bell', 'I pay for passage']);
+    expect(narrator.requests.map((r) => r.playerAction.text)).toEqual([
+      'I ask who rings the bell',
+      'I pay for passage',
+    ]);
   });
 });
 
@@ -156,7 +159,11 @@ describe('invalid Narrator responses', () => {
   });
 
   it('gives up after a second invalid response within the two-call budget, without using up the action', async () => {
-    const invalid = { narration: 'The ferryman', suggestedActions: [], toolCalls: [{ tool: 'start_scene', title: 'Ferry' }] };
+    const invalid = {
+      narration: 'The ferryman',
+      suggestedActions: [],
+      toolCalls: [{ tool: 'start_scene', title: 'Ferry' }],
+    };
     const narrator = new ScriptedNarrator([invalid, invalid, ferryman, ferryman]);
     const { app, id } = await appWithAdventure(narrator);
     const before = await getAdventure(app, id);
@@ -172,11 +179,13 @@ describe('invalid Narrator responses', () => {
 });
 
 describe('an uncertain action', () => {
-  const rolls = (...values: number[]): Dice => () => {
-    const next = values.shift();
-    if (next === undefined) throw new Error('The dice were rolled more times than expected');
-    return next;
-  };
+  const rolls =
+    (...values: number[]): Dice =>
+    () => {
+      const next = values.shift();
+      if (next === undefined) throw new Error('The dice were rolled more times than expected');
+      return next;
+    };
   const latchCheck = {
     narration: 'You crouch by the rusted latch, listening for the warden.',
     suggestedActions: [{ label: 'Wait' }, { label: 'Leave' }],
@@ -240,7 +249,12 @@ describe('an uncertain action', () => {
   });
 
   it('retries a Partial Success narrated without a consequence, keeping the same roll', async () => {
-    const consequence = { tool: 'propose_consequence', tier: 'minor', kind: 'complication', reason: 'The hinge shrieks' };
+    const consequence = {
+      tool: 'propose_consequence',
+      tier: 'minor',
+      kind: 'complication',
+      reason: 'The hinge shrieks',
+    };
     const narrator = new ScriptedNarrator([latchCheck, latchLifts, { ...latchLifts, toolCalls: [consequence] }]);
     const { app, id } = await appWithAdventure(narrator, undefined, rolls(5));
 
@@ -273,8 +287,14 @@ describe('a failed Skill Check', () => {
     ],
     classification: 'uncertain',
   };
-  const tryAgain = { label: 'Try the latch again', check: { targetId: 'chapel-door', attribute: 'Dexterity', difficulty: 'Moderate' } };
-  const forceIt = { label: 'Shoulder the door', check: { targetId: 'chapel-door', attribute: 'Strength', difficulty: 'Moderate' } };
+  const tryAgain = {
+    label: 'Try the latch again',
+    check: { targetId: 'chapel-door', attribute: 'Dexterity', difficulty: 'Moderate' },
+  };
+  const forceIt = {
+    label: 'Shoulder the door',
+    check: { targetId: 'chapel-door', attribute: 'Strength', difficulty: 'Moderate' },
+  };
   const latchHolds = { narration: 'The latch holds fast.', suggestedActions: [tryAgain, forceIt], toolCalls: [] };
   // Wren's Dexterity is +3, so a 2 totals 5 against Moderate (10): a Failure.
   const failingRoll = () => 2;
@@ -292,7 +312,12 @@ describe('a failed Skill Check', () => {
   });
 
   it('keeps the lock when the result could not be narrated, so the failed roll cannot be erased', async () => {
-    const narrator = new ScriptedNarrator([latchCheck, { narration: 'The latch' }, { narration: 'The latch' }, latchCheck]);
+    const narrator = new ScriptedNarrator([
+      latchCheck,
+      { narration: 'The latch' },
+      { narration: 'The latch' },
+      latchCheck,
+    ]);
     const { app, id } = await appWithAdventure(narrator, undefined, failingRoll);
     const before = await getAdventure(app, id);
 
@@ -308,7 +333,10 @@ describe('a failed Skill Check', () => {
 describe('autosave and resume', () => {
   it('resumes every Player Action after the server restarts on the same database', async () => {
     const db = new DatabaseSync(':memory:');
-    const { app: before, id } = await appWithAdventure(new ScriptedNarrator([ferryman, ferryman]), new AdventureStore(db));
+    const { app: before, id } = await appWithAdventure(
+      new ScriptedNarrator([ferryman, ferryman]),
+      new AdventureStore(db),
+    );
     await submit(before, id, 'I ask who rings the bell');
     const last = parseSse((await submit(before, id, 'I pay for passage')).payload).at(-1)!.data.adventure;
     await before.close();

@@ -85,7 +85,11 @@ export const CHARACTER = 'character';
 
 // Checks one action's calls in order, so an item can be taken from a container opened earlier in the same action.
 // The check is the action's rolled Skill Check, if any. Messages are fed back to the Narrator on a retry.
-export function contentErrors(state: AdventureState, toolCalls: NarratorToolCall[], check?: RolledSkillCheck): string[] {
+export function contentErrors(
+  state: AdventureState,
+  toolCalls: NarratorToolCall[],
+  check?: RolledSkillCheck,
+): string[] {
   const errors: string[] = [];
   const rewards = toolCalls.filter((c): c is RewardCall => c.tool === 'propose_reward');
   if (rewards.length > 1) errors.push('Propose at most one reward per Player Action.');
@@ -100,7 +104,8 @@ export function contentErrors(state: AdventureState, toolCalls: NarratorToolCall
   for (const call of toolCalls) {
     if (call.tool === 'move_to') current = { ...current, locationId: call.locationId };
     if (call.tool !== 'create_entity' && call.tool !== 'transfer_item') continue;
-    const callErrors = call.tool === 'create_entity' ? entityErrors(current, call.entity) : transferErrors(current, call);
+    const callErrors =
+      call.tool === 'create_entity' ? entityErrors(current, call.entity) : transferErrors(current, call);
     errors.push(...callErrors);
     if (!callErrors.length) current = applyContent(current, call).state;
   }
@@ -108,7 +113,10 @@ export function contentErrors(state: AdventureState, toolCalls: NarratorToolCall
 }
 
 // Assumes the calls passed contentErrors.
-export function applyContent(state: AdventureState, call: ContentToolCall): { state: AdventureState; changes: string[] } {
+export function applyContent(
+  state: AdventureState,
+  call: ContentToolCall,
+): { state: AdventureState; changes: string[] } {
   switch (call.tool) {
     case 'create_entity':
       return { state: createEntity(state, call.entity), changes: [] };
@@ -127,12 +135,26 @@ function createEntity(state: AdventureState, entity: EntityIdentity): AdventureS
   switch (entity.kind) {
     case 'npc': {
       const { kind: _, ...npc } = entity;
-      return { ...state, world: { ...world, npcs: [...world.npcs, { ...npc, locationId, relationship: 'Neutral', memories: [], alive: true, met: false }] } };
+      return {
+        ...state,
+        world: {
+          ...world,
+          npcs: [...world.npcs, { ...npc, locationId, relationship: 'Neutral', memories: [], alive: true, met: false }],
+        },
+      };
     }
     case 'enemy': {
       const { id, name, description, type, tier } = entity;
       const level = clamp(character.level + BALANCE.enemyTierOffset[tier], 1, BALANCE.bossLevel - 1);
-      const enemy: Enemy = { id, name, description, type, level, health: enemyStats({ type, level }).maxHealth, locationId };
+      const enemy: Enemy = {
+        id,
+        name,
+        description,
+        type,
+        level,
+        health: enemyStats({ type, level }).maxHealth,
+        locationId,
+      };
       return { ...state, world: { ...world, enemies: [...world.enemies, enemy] } };
     }
     case 'container': {
@@ -146,7 +168,10 @@ function createEntity(state: AdventureState, entity: EntityIdentity): AdventureS
   }
 }
 
-function transferItem(state: AdventureState, { item: name, from, to }: TransferCall): { state: AdventureState; changes: string[] } {
+function transferItem(
+  state: AdventureState,
+  { item: name, from, to }: TransferCall,
+): { state: AdventureState; changes: string[] } {
   const leaving = from === CHARACTER;
   const container = state.world.containers.find((c) => c.id === (leaving ? to : from))!;
   const item = (leaving ? state.character.inventory : container.items).find((i) => i.name === name)!;
@@ -164,7 +189,9 @@ function rewardErrors({ tier }: RewardCall, check?: RolledSkillCheck): string[] 
     return ['A reward is earned only by a Skill Check that succeeded in this same action; propose none.'];
   }
   const cap = BALANCE.rewardCap[check.difficulty];
-  return REWARD_TIERS.indexOf(tier) > REWARD_TIERS.indexOf(cap) ? [`A ${check.difficulty} challenge earns at most a ${cap} reward.`] : [];
+  return REWARD_TIERS.indexOf(tier) > REWARD_TIERS.indexOf(cap)
+    ? [`A ${check.difficulty} challenge earns at most a ${cap} reward.`]
+    : [];
 }
 
 function entityErrors(state: AdventureState, entity: EntityIdentity): string[] {
@@ -173,7 +200,8 @@ function entityErrors(state: AdventureState, entity: EntityIdentity): string[] {
     const left = existing.items.map((i) => i.name).join(', ') || 'nothing';
     return [`${existing.name} ("${existing.id}") was already opened and now holds ${left}; it cannot be filled again.`];
   }
-  if (takenIds(state).has(entity.id)) return [`The id "${entity.id}" is already in use; give the new ${entity.kind} its own id.`];
+  if (takenIds(state).has(entity.id))
+    return [`The id "${entity.id}" is already in use; give the new ${entity.kind} its own id.`];
   if (entity.kind !== 'container') return [];
 
   const errors: string[] = [];
@@ -203,18 +231,27 @@ function transferErrors(state: AdventureState, { item, from, to }: TransferCall)
   const leaving = from === CHARACTER;
   const containerId = leaving ? to : from;
   const container = state.world.containers.find((c) => c.id === containerId && c.locationId === state.locationId);
-  if (!container) return [`There is no container "${containerId}" here; open it with create_entity before taking from it.`];
-  const [source, destination] = leaving ? [state.character.inventory, container.items] : [container.items, state.character.inventory];
+  if (!container)
+    return [`There is no container "${containerId}" here; open it with create_entity before taking from it.`];
+  const [source, destination] = leaving
+    ? [state.character.inventory, container.items]
+    : [container.items, state.character.inventory];
   const moved = source.find((i) => i.name === item);
   if (!moved) return [`${leaving ? state.character.name : container.name} holds no ${item}.`];
   // Items are found by name, so two different ones may not share it.
   const clash = destination.find((i) => i.name === item);
-  if (clash && !stacks(clash, moved)) return [`${leaving ? container.name : state.character.name} already holds a ${item}.`];
+  if (clash && !stacks(clash, moved))
+    return [`${leaving ? container.name : state.character.name} already holds a ${item}.`];
   return [];
 }
 
 function takenIds({ world }: AdventureState): Set<string> {
-  return new Set([CHARACTER, ...[world.locations, world.npcs, world.enemies, world.containers, world.quests].flatMap((all) => all.map((e) => e.id))]);
+  return new Set([
+    CHARACTER,
+    ...[world.locations, world.npcs, world.enemies, world.containers, world.quests].flatMap((all) =>
+      all.map((e) => e.id),
+    ),
+  ]);
 }
 
 function toItem(identity: ItemIdentity): Item {

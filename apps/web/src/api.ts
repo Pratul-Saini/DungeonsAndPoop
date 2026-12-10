@@ -51,7 +51,11 @@ export async function submitPlayerAction(
     throw new Error(body?.message ?? `The Narrator could not be reached (${res.status}).`);
   }
 
-  const finished = await readEvents<PlayerActionEvent>(res.body, onEvent, (e) => e.type === 'stateApplied' || e.type === 'error');
+  const finished = await readEvents<PlayerActionEvent>(
+    res.body,
+    onEvent,
+    (e) => e.type === 'stateApplied' || e.type === 'error',
+  );
   if (!finished) throw new Error('The Narrator was interrupted. Your action was not used up.');
 }
 
