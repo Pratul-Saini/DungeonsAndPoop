@@ -1,6 +1,7 @@
 import { addToChronicle, type AdventureState, type NarratorToolCall } from './adventure.ts';
 import { BALANCE, type RewardTier } from './rulebook.ts';
 import type { MainQuest } from './skeleton.ts';
+import { succeeded, type RolledSkillCheck } from './skillCheck.ts';
 
 export const QUEST_STATUSES = ['Active', 'Completed', 'Failed'] as const;
 export type QuestStatus = (typeof QUEST_STATUSES)[number];
@@ -18,6 +19,8 @@ export interface MainQuestPath {
   name: string;
   description: string;
   status: PathStatus;
+  // The one path the Narrator may add once every other is blocked.
+  extra?: boolean;
 }
 
 export interface Quest {
@@ -44,8 +47,13 @@ export interface SideQuestIdentity {
 }
 
 export const MAIN_QUEST_ID = 'main-quest';
+export const EXTRA_PATH_COSTS = ['skillCheck', 'crowns'] as const;
+export type ExtraPathCost = (typeof EXTRA_PATH_COSTS)[number];
+
+export const mainQuestOf = ({ world }: AdventureState): Quest => world.quests.find((q) => q.id === MAIN_QUEST_ID)!;
 
 type QuestCall = Extract<NarratorToolCall, { tool: 'update_quest' }>;
+type ExtraPathCall = Extract<NarratorToolCall, { tool: 'add_main_quest_path' }>;
 
 export function mainQuest({ name, description, paths }: MainQuest): Quest {
   return {
@@ -131,8 +139,28 @@ export function applyQuestCall(state: AdventureState, call: QuestCall): { state:
   return { state: chronicle.reduce(addToChronicle, updated), changes };
 }
 
+// Assumes the call passed questCallErrors.
+export function applyExtraPath(
+  state: AdventureState,
+  { path, cost, reason }: ExtraPathCall,
+): { state: AdventureState; changes: string[] } {
+  const quest = mainQuestOf(state);
+  const paths = [...quest.paths!, { ...path, status: 'open' as const, extra: true }];
+  const crowns = state.character.crowns - (cost === 'crowns' ? BALANCE.extraPathCrowns : 0);
+  const updated = updateQuest({ ...state, character: { ...state.character, crowns } }, quest.id, { paths });
+  return {
+    state: addToChronicle(updated, `A new way to ${quest.name} opened, by ${path.name}: ${reason}.`),
+    changes: [`New path: ${path.name}`],
+  };
+}
+
 // Checks one action's calls in order, so a quest or giver created earlier in it counts. Messages are fed back to the Narrator on a retry.
-export function questCallErrors(state: AdventureState, toolCalls: NarratorToolCall[]): string[] {
+// The check is the action's rolled Skill Check, if any.
+export function questCallErrors(
+  state: AdventureState,
+  toolCalls: NarratorToolCall[],
+  check?: RolledSkillCheck,
+): string[] {
   const errors: string[] = [];
   const takenNow = new Set<string>();
   const updatedNow = new Set<string>();
@@ -148,6 +176,11 @@ export function questCallErrors(state: AdventureState, toolCalls: NarratorToolCa
       errors.push(...takeOnErrors(current, entity, whereabouts.get(entity.giverId ?? '') === locationId));
       takenNow.add(entity.id);
       current = withSideQuest(current, entity);
+    }
+    if (call.tool === 'add_main_quest_path') {
+      const callErrors = extraPathErrors(current, call, check);
+      errors.push(...callErrors);
+      if (!callErrors.length) current = applyExtraPath(current, call).state;
     }
     if (call.tool !== 'update_quest') continue;
     const callErrors = updatedNow.has(call.questId)
@@ -234,9 +267,22 @@ function updateErrors(state: AdventureState, call: QuestCall, takenNow: Set<stri
   return errors;
 }
 
+function extraPathErrors(state: AdventureState, { path, cost }: ExtraPathCall, check?: RolledSkillCheck): string[] {
+  const quest = mainQuestOf(state);
+  if (quest.paths!.some((p) => p.extra)) return ['The one extra path to the main quest has already been offered.'];
+  if (!allPathsBlocked(state)) return ['Add a main-quest path only once every path to it is blocked.'];
+  const errors: string[] = [];
+  if (quest.paths!.some((p) => p.id === path.id)) errors.push(`The main quest already has a path "${path.id}".`);
+  if (cost === 'crowns' && state.character.crowns < BALANCE.extraPathCrowns)
+    errors.push(`The new path costs ${BALANCE.extraPathCrowns} crowns, which the Character does not have.`);
+  if (cost === 'skillCheck' && !succeeded(check))
+    errors.push('A path paid for with a Skill Check is only added when narrating one that succeeded.');
+  return errors;
+}
+
 // Every way to the main quest is closed, so the Adventure cannot be won without a new one.
-export function allPathsBlocked({ world }: AdventureState): boolean {
-  const main = world.quests.find((q) => q.id === MAIN_QUEST_ID)!;
+export function allPathsBlocked(state: AdventureState): boolean {
+  const main = mainQuestOf(state);
   return main.status === 'Active' && main.paths!.every((p) => p.status === 'blocked');
 }
 

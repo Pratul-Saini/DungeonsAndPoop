@@ -1,8 +1,11 @@
 import {
   allowedRarities,
+  allPathsBlocked,
+  mainQuestOf,
   BALANCE,
   combatView,
   currentLocation,
+  endingSummary,
   MAIN_QUEST_ID,
   type AdventureState,
   type CombatOutcome,
@@ -46,7 +49,9 @@ Rewards: after a Skill Check that succeeded at overcoming a real challenge, you 
 
 Trade and rest: the Player buys from and sells to a merchant, and rests at a Safe Location, through the game itself; never sell, give or take items or crowns for them in toolCalls. You may suggest visiting a merchant or resting.
 
-Quests: the main quest ("${MAIN_QUEST_ID}") is completed by any one of its paths. When a person here asks the Character for help and the Character agrees, take on a side quest with create_entity (kind quest): its giver, 1 to 3 objectives and a tier sized to the task; the engine sets its reward. Report progress with update_quest: completeObjective or addObjective as things happen, status Completed once it is truly done (never in the action that took it on) and Failed once it can no longer be done; a finished quest never changes again. To complete the main quest, give the pathId that did it. When something makes one of its paths impossible (the person it relies on is dead, the means destroyed), add update_quest with blockPath; the main quest is never simply Failed.`;
+Quests: the main quest ("${MAIN_QUEST_ID}") is completed by any one of its paths. When a person here asks the Character for help and the Character agrees, take on a side quest with create_entity (kind quest): its giver, 1 to 3 objectives and a tier sized to the task; the engine sets its reward. Report progress with update_quest: completeObjective or addObjective as things happen, status Completed once it is truly done (never in the action that took it on) and Failed once it can no longer be done; a finished quest never changes again. To complete the main quest, give the pathId that did it. When something makes one of its paths impossible (the person it relies on is dead, the means destroyed), add update_quest with blockPath; the main quest is never simply Failed. Once every path is blocked (mainQuestNeedsNewPath in the state), offer the Character one new way with add_main_quest_path, at most once per Adventure: it must be earned, either in the response narrating a Skill Check that succeeded in uncovering it (cost skillCheck) or bought for ${BALANCE.extraPathCrowns} crowns (cost crowns). If that path is blocked too, the Adventure ends in Failure.`;
+
+const EPILOGUE = `The Adventure is over. Write its epilogue in two or three paragraphs, in the second person and past tense: what became of the Character, the people they met and the world, drawn from the Chronicle and true to how it ended. Do not state numbers. Reply with only the narration.`;
 
 const REST = `The Character rests here; the engine has already restored their health and Resource and taken any payment for lodging. Describe the rest and waking in one short paragraph without stating numbers, give 2 to 4 suggested actions for afterwards, and propose no tool calls.`;
 
@@ -68,6 +73,7 @@ export function buildPrompt({
   playerAction,
   skillCheck,
   combatRound,
+  ending,
   retry,
 }: NarratorRequest): NarratorPrompt {
   const { chronicle } = adventure;
@@ -80,6 +86,7 @@ export function buildPrompt({
       `${playerAction.source === 'custom' ? 'In their own words' : 'Chosen from your suggestions'}: ${playerAction.text}`,
     ),
   ];
+  if (ending) sections.push(section(`Ending: ${ending}`, `${JSON.stringify(endingSummary(adventure))}\n\n${EPILOGUE}`));
   if (playerAction.source === 'rest') sections.push(section('Rest', REST));
   if (skillCheck) sections.push(section('Skill Check result', `${describeCheck(skillCheck)}\n\n${OUTCOME}`));
   if (combatRound) {
@@ -174,6 +181,8 @@ function snapshot(state: AdventureState) {
     lootRarityLimit: allowedRarities(state.character.level, 'loot').at(-1),
     // Objective and path ids are given so update_quest can name them.
     activeQuests: quests.filter((q) => q.status === 'Active').map(({ status: _, tier: __, ...quest }) => quest),
+    // Prompts the one extra path, without which the Adventure could neither be won nor fail.
+    ...(allPathsBlocked(state) && !mainQuestOf(state).paths!.some((p) => p.extra) && { mainQuestNeedsNewPath: true }),
     finishedQuests: quests.filter((q) => q.status !== 'Active').map(({ name, status }) => `${name} (${status})`),
     character: state.character,
     retryLocks: state.retryLocks.map(({ targetId, attribute }) => ({ targetId, attribute })),

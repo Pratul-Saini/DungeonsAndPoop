@@ -21,6 +21,7 @@ import {
   describeCombatChoice,
   merchantsHere,
   restOffer,
+  endingSummary,
   type AdventureEvent,
   type AdventureSkeleton,
   type AdventureState,
@@ -42,6 +43,7 @@ import type {
 import type { z, ZodError } from 'zod';
 import { STEP_DEFINITIONS, type StepDefinition } from './narrator/generation.ts';
 import {
+  epilogueSchema,
   narratorResponseSchema,
   narratorResponseSchemaFor,
   type NarratorModel,
@@ -174,7 +176,7 @@ export async function takePlayerAction(
     classification: first.classification,
     ...(skillCheck && { skillCheck }),
   });
-  commit(adventure, state, events, store, emit);
+  await commit(adventure, state, events, { narrator, store }, emit);
 }
 
 export const ROLL_STANDS = 'The Narrator lost the thread, but the roll stands: the Round is entered as it fell.';
@@ -222,7 +224,7 @@ export async function takeCombatRound(
     narration: described.narration,
     suggestedActions: described.suggestedActions,
   });
-  commit(adventure, state, events, store, emit);
+  await commit(adventure, state, events, { narrator, store }, emit);
   if (!narrated) emit({ type: 'error', message: ROLL_STANDS, actionConsumed: true });
 }
 
@@ -248,23 +250,56 @@ export async function takeRest(
     narration: narrated.narration,
     suggestedActions: narrated.suggestedActions,
   });
-  commit(adventure, state, events, store, emit);
+  await commit(adventure, state, events, { narrator, store }, emit);
 }
 
 const describeRound = ({ round, results, outcome }: ResolvedRound) => ({ round, results, ...(outcome && { outcome }) });
 
-function commit(
+async function commit(
   adventure: StoredAdventure,
   state: AdventureState,
   events: AdventureEvent[],
-  store: AdventureStore,
+  { narrator, store }: { narrator: NarratorModel; store: AdventureStore },
   emit: (event: PlayerActionEvent) => void,
-): void {
+): Promise<void> {
   const entries = events.map(toLogEntry);
   store.save(adventure.id, state, entries);
   const next = { ...adventure, state, log: [...adventure.log, ...entries] };
   for (const entry of entries) emit({ type: 'logEntry', entry });
   emit({ type: 'stateApplied', adventure: toView(next) });
+  if (state.ending && !adventure.state.ending) await writeEpilogue(next, events, { narrator, store }, emit);
+}
+
+// The Ending's one Narrator call. If it fails, the Adventure stays ended, with its summary but no epilogue.
+async function writeEpilogue(
+  adventure: StoredAdventure,
+  events: AdventureEvent[],
+  { narrator, store }: { narrator: NarratorModel; store: AdventureStore },
+  emit: (event: PlayerActionEvent) => void,
+): Promise<void> {
+  // Every Command that can end an Adventure starts with the action that did it.
+  const acted = events.find((e) => e.type === 'playerActed')!;
+  const request: NarratorRequest = {
+    adventure: adventure.state,
+    recentExchanges: recentExchanges(adventure.log),
+    playerAction: { text: acted.text, source: acted.source },
+    ending: adventure.state.ending!,
+  };
+  emit({ type: 'narratorStatus', status: 'thinking' });
+  // The action is already entered, so a Narrator that throws must not be reported as the action failing.
+  const written = await callWithOneRetry(
+    (retry) =>
+      narrator.respond(
+        { ...request, ...(retry && { retry }) },
+        { narrationDelta: (text) => emit({ type: 'narrationDelta', text }) },
+      ),
+    (raw) => validate(epilogueSchema, raw),
+    () => emit({ type: 'narratorStatus', status: 'retrying' }),
+  ).catch(() => undefined);
+  if (!written) return;
+  const { state } = apply(adventure.state, { type: 'writeEpilogue', epilogue: written.narration });
+  store.save(adventure.id, state);
+  emit({ type: 'stateApplied', adventure: toView({ ...adventure, state }) });
 }
 
 // Nothing of the action is applied, except a failed roll's lock, so a Narrator failure cannot erase a bad roll.
@@ -357,7 +392,13 @@ export function toView({ id, state, log }: StoredAdventure): AdventureView {
     ...(combat && { combat }),
     merchants: merchantsHere(state),
     ...(rest && { rest }),
-    ...(state.ending && { ending: state.ending }),
+    ...(state.ending && {
+      ending: {
+        kind: state.ending,
+        ...(state.epilogue !== undefined && { epilogue: state.epilogue }),
+        summary: endingSummary(state)!,
+      },
+    }),
     log,
   };
 }
@@ -370,6 +411,7 @@ export function toSummary({ id, state, lastPlayedAt }: LibraryEntry): AdventureS
     character: { name, class: className, level },
     location: currentLocation(state).name,
     lastPlayedAt,
+    ...(state.ending && { ending: state.ending }),
   };
 }
 

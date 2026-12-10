@@ -4,6 +4,8 @@ import {
   ATTRIBUTES,
   CLASS_NAMES,
   COMBAT_OUTCOMES,
+  ENDINGS,
+  QUEST_STATUSES,
   CONSUMABLE_TYPES,
   DEGREES_OF_SUCCESS,
   DIFFICULTIES,
@@ -142,6 +144,7 @@ export const adventureSummarySchema = z.object({
   character: characterViewSchema.pick({ name: true, class: true, level: true }),
   location: z.string(),
   lastPlayedAt: z.iso.datetime(),
+  ending: z.enum(ENDINGS).optional(),
 });
 export type AdventureSummary = z.infer<typeof adventureSummarySchema>;
 
@@ -259,7 +262,19 @@ export const adventureViewSchema = z.object({
   merchants: z.array(tradeViewSchema),
   // Present where the Character may rest, with what lodging costs.
   rest: z.object({ lodging: z.int() }).optional(),
-  ending: z.enum(['Defeat']).optional(),
+  ending: z
+    .object({
+      kind: z.enum(ENDINGS),
+      // Absent if the Narrator could not write one.
+      epilogue: z.string().optional(),
+      summary: z.object({
+        path: z.string().optional(),
+        level: z.int(),
+        notableChoices: z.array(z.string()),
+        sideQuests: z.array(z.object({ name: z.string(), status: z.enum(QUEST_STATUSES) })),
+      }),
+    })
+    .optional(),
   log: z.array(logEntrySchema),
 });
 export type AdventureView = z.infer<typeof adventureViewSchema>;

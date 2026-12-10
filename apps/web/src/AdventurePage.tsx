@@ -12,6 +12,7 @@ import { getAdventure, markDrawerOpened, submitDirectCommand, submitPlayerAction
 import { TradeSpread } from './Trade.tsx';
 import { DiceLedger } from './DiceLedger.tsx';
 import { CombatSpread } from './Combat.tsx';
+import { EndingSection } from './Ending.tsx';
 import { Drawers, RunningStats } from './Drawers.tsx';
 import { ActionLine, Log, type Source } from './Log.tsx';
 import { LIBRARY_HREF } from './routes.ts';
@@ -140,9 +141,11 @@ export function AdventurePage({ id }: { id: string }) {
     </>
   );
   const { combat } = adventure;
-  // A won or escaped Combat stays on the spread until the Player turns back; a Defeat never leaves it.
+  // A won or escaped Combat stays on the spread until the Player turns back; an Ending closes it for good.
   const onSpread =
-    !!combat && !(combat.outcome !== undefined && combat.outcome !== 'defeat' && leftCombat === combat.round);
+    !!combat &&
+    !adventure.ending &&
+    !(combat.outcome !== undefined && combat.outcome !== 'defeat' && leftCombat === combat.round);
 
   return (
     <div className="book">
@@ -170,58 +173,60 @@ export function AdventurePage({ id }: { id: string }) {
         <article className="page">
           <div className="prose">
             <Log log={adventure.log} />
-            {live}
+            {adventure.ending ? <EndingSection ending={adventure.ending} live={live} /> : live}
           </div>
 
-          <section className={`choices ${busy ? 'is-busy' : ''}`} aria-label="What will you do?">
-            <div className="choices-head">What will {firstName} do?</div>
-            <ol>
-              {adventure.suggestedActions.map((s, i) => (
-                <li key={s.label} className={s.locked ? 'is-locked' : undefined}>
-                  <button
-                    disabled={busy || s.locked}
-                    onClick={() => act({ text: s.label, source: 'suggested' }, { kind: 'suggested', index: i })}
-                  >
-                    <span className="numeral">{ROMAN[i]}.</span>
-                    <span className="choice-label">{s.label}…</span>
-                    {s.check && (
-                      <span className="choice-hint">
-                        {s.locked
-                          ? `🔒 ${s.check.attribute} already failed here`
-                          : `${s.check.attribute} · ${s.check.difficulty} (${DIFFICULTIES[s.check.difficulty]})`}
-                      </span>
-                    )}
+          {!adventure.ending && (
+            <section className={`choices ${busy ? 'is-busy' : ''}`} aria-label="What will you do?">
+              <div className="choices-head">What will {firstName} do?</div>
+              <ol>
+                {adventure.suggestedActions.map((s, i) => (
+                  <li key={s.label} className={s.locked ? 'is-locked' : undefined}>
+                    <button
+                      disabled={busy || s.locked}
+                      onClick={() => act({ text: s.label, source: 'suggested' }, { kind: 'suggested', index: i })}
+                    >
+                      <span className="numeral">{ROMAN[i]}.</span>
+                      <span className="choice-label">{s.label}…</span>
+                      {s.check && (
+                        <span className="choice-hint">
+                          {s.locked
+                            ? `🔒 ${s.check.attribute} already failed here`
+                            : `${s.check.attribute} · ${s.check.difficulty} (${DIFFICULTIES[s.check.difficulty]})`}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <form className="write" onSubmit={submitCustom}>
+                <input
+                  value={custom}
+                  onChange={(e) => setCustom(e.target.value)}
+                  disabled={busy}
+                  placeholder="Or write your own…"
+                  aria-label="Write your own action"
+                />
+                <button type="submit" disabled={busy || !custom.trim()}>
+                  Do it ➝
+                </button>
+              </form>
+              <div className="choices-extra">
+                {adventure.rest && (
+                  <button disabled={busy} onClick={() => act({ text: 'Rest', source: 'rest' }, { kind: 'rest' })}>
+                    Rest{adventure.rest.lodging ? ` (${adventure.rest.lodging} crowns lodging)` : ''}
                   </button>
-                </li>
-              ))}
-            </ol>
-            <form className="write" onSubmit={submitCustom}>
-              <input
-                value={custom}
-                onChange={(e) => setCustom(e.target.value)}
-                disabled={busy}
-                placeholder="Or write your own…"
-                aria-label="Write your own action"
-              />
-              <button type="submit" disabled={busy || !custom.trim()}>
-                Do it ➝
-              </button>
-            </form>
-            <div className="choices-extra">
-              {adventure.rest && (
-                <button disabled={busy} onClick={() => act({ text: 'Rest', source: 'rest' }, { kind: 'rest' })}>
-                  Rest{adventure.rest.lodging ? ` (${adventure.rest.lodging} crowns lodging)` : ''}
-                </button>
-              )}
-              {adventure.merchants.map((m) => (
-                <button key={m.merchant.id} disabled={busy} onClick={() => setTradingWith(m.merchant.id)}>
-                  Trade with {m.merchant.name}
-                </button>
-              ))}
-            </div>
-            {trade && <TradeSpread trade={trade} onCommand={command} onClose={() => setTradingWith(null)} />}
-            {error && <p className="slip">{error}</p>}
-          </section>
+                )}
+                {adventure.merchants.map((m) => (
+                  <button key={m.merchant.id} disabled={busy} onClick={() => setTradingWith(m.merchant.id)}>
+                    Trade with {m.merchant.name}
+                  </button>
+                ))}
+              </div>
+              {trade && <TradeSpread trade={trade} onCommand={command} onClose={() => setTradingWith(null)} />}
+              {error && <p className="slip">{error}</p>}
+            </section>
+          )}
           <div ref={endRef} />
         </article>
       )}

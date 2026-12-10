@@ -45,6 +45,8 @@ export const BALANCE = {
   // What completing a quest pays, by the tier the Narrator sized it at; the main quest is always major.
   questReward: { minor: { xp: 40, crowns: 10 }, moderate: { xp: 80, crowns: 25 }, major: { xp: 150, crowns: 50 } },
   mainQuestTier: 'major',
+  // The price of the one extra main-quest path, when it is bought rather than won by a Skill Check.
+  extraPathCrowns: 20,
   // A bigger side quest must be more work, so a reward cannot be invented and claimed at once.
   questObjectivesByTier: { minor: 1, moderate: 2, major: 3 },
   maxActiveSideQuests: 3,

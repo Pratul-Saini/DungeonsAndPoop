@@ -99,7 +99,7 @@ export function contentErrors(
   }
   errors.push(...npcCallErrors(state, toolCalls, check));
   errors.push(...startCombatErrors(state, toolCalls));
-  errors.push(...questCallErrors(state, toolCalls));
+  errors.push(...questCallErrors(state, toolCalls, check));
   let current = state;
   for (const call of toolCalls) {
     if (call.tool === 'move_to') current = { ...current, locationId: call.locationId };

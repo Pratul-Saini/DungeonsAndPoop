@@ -14,3 +14,4 @@ export * from './levelling.ts';
 export * from './quests.ts';
 export * from './trade.ts';
 export * from './resting.ts';
+export * from './endings.ts';

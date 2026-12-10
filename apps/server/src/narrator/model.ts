@@ -5,6 +5,7 @@ import {
   CONSEQUENCE_TIERS,
   CONSUMABLE_TYPES,
   ENEMY_TIERS,
+  EXTRA_PATH_COSTS,
   ENEMY_TYPES,
   RARITIES,
   REWARD_TIERS,
@@ -14,6 +15,7 @@ import {
   type AdventureState,
   type Character,
   type CombatOutcome,
+  type Ending,
   type PlayerAction,
   type RolledSkillCheck,
 } from '@dap/engine';
@@ -39,6 +41,8 @@ export interface NarratorRequest {
   skillCheck?: RolledSkillCheck;
   // Present when describing a Combat Round the engine has already resolved.
   combatRound?: { round: number; results: string[]; outcome?: CombatOutcome };
+  // Present on the one call after the Adventure has ended, which writes its epilogue.
+  ending?: Ending;
   retry?: RejectedResponse;
 }
 
@@ -215,6 +219,16 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
       blockPath: id.optional().describe('A main-quest path that can no longer be taken.'),
     })
     .describe('Progress on an active quest. The engine pays a completed quest’s reward.'),
+  z
+    .object({
+      tool: z.literal('add_main_quest_path'),
+      path: z.object({ id, name: z.string().min(1).max(80), description: z.string().min(1).max(200) }),
+      cost: z
+        .enum(EXTRA_PATH_COSTS)
+        .describe('skillCheck when narrating a Skill Check that succeeded in winning it; crowns when it is bought.'),
+      reason: z.string().min(1).max(120).describe('How the new way came to light, for the Chronicle.'),
+    })
+    .describe('Once per Adventure, and only when every main-quest path is blocked: a new way to complete it.'),
 ]);
 
 // narration comes first so a streaming adapter can emit it before the rest of the JSON arrives.
@@ -243,3 +257,7 @@ export function narratorResponseSchemaFor(source: ActionSource) {
     message: 'classification is required when responding to a custom action',
   });
 }
+
+export const epilogueSchema = z.object({
+  narration: z.string().min(1).describe('The epilogue: what became of the Character and the world.'),
+});

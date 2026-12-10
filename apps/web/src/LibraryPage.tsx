@@ -53,6 +53,7 @@ export function LibraryPage() {
                   {a.character.class} · Level {a.character.level}
                 </span>
                 <span className="volume-meta">{a.location}</span>
+                {a.ending && <span className="volume-meta sc">Ended in {a.ending}</span>}
                 <span className="volume-played">Last played {lastPlayed(a.lastPlayedAt)}</span>
               </a>
             </li>

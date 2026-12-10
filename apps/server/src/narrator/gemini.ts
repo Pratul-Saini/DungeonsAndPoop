@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { GenerationStep } from '../api/schemas.ts';
 import { STEP_DEFINITIONS } from './generation.ts';
 import {
+  epilogueSchema,
   narratorResponseSchema,
   type GenerationRequest,
   type NarratorModel,
@@ -17,6 +18,7 @@ const toJsonSchema = (schema: z.ZodType) => {
   return jsonSchema;
 };
 const responseJsonSchema = toJsonSchema(narratorResponseSchema);
+const epilogueJsonSchema = toJsonSchema(epilogueSchema);
 const generationJsonSchemas = Object.fromEntries(
   Object.entries(STEP_DEFINITIONS).map(([step, { schema }]) => [step, toJsonSchema(schema)]),
 ) as Record<GenerationStep, object>;
@@ -36,7 +38,11 @@ export class GeminiNarrator implements NarratorModel {
     const chunks = await this.client.models.generateContentStream({
       model: this.model,
       contents: user,
-      config: { systemInstruction: system, responseMimeType: 'application/json', responseJsonSchema },
+      config: {
+        systemInstruction: system,
+        responseMimeType: 'application/json',
+        responseJsonSchema: request.ending ? epilogueJsonSchema : responseJsonSchema,
+      },
     });
 
     const narration = new NarrationStream();

@@ -92,7 +92,8 @@ describe('a Combat', () => {
 
   it('ends the Adventure in Defeat at 0 health, after which nothing more can be done', async () => {
     // A Mage strikes a strong Bog Ogre for 3 and takes 6 a Round, so falls in the fourth.
-    const narrator = new ScriptedNarrator([ambush('strong'), described, described, described, described]);
+    const epilogue = { narration: 'The marsh kept you.' };
+    const narrator = new ScriptedNarrator([ambush('strong'), described, described, described, described, epilogue]);
     const app = startApp(narrator);
     const id = await createAdventure(app, { ...wren, class: 'Mage', attributes: CLASSES.Mage.recommendedSpread });
     await submit(app, id, 'I wade into the reeds');
@@ -100,7 +101,12 @@ describe('a Combat', () => {
     for (let n = 0; n < 4; n++) await playRound(app, id, attackOgre);
 
     const view = await getAdventure(app, id);
-    expect(view).toMatchObject({ ending: 'Defeat', character: { health: 0 }, combat: { outcome: 'defeat' } });
+    expect(view).toMatchObject({
+      ending: { kind: 'Defeat', epilogue: epilogue.narration },
+      character: { health: 0 },
+      combat: { outcome: 'defeat' },
+    });
+    expect(narrator.requests.at(-1)?.ending).toBe('Defeat');
     expect((await submit(app, id, 'I crawl away')).statusCode).toBe(409);
     expect(
       (

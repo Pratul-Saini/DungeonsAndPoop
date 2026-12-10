@@ -1590,3 +1590,27 @@ a {
 .trade-empty {
   opacity: 0.7;
 }
+
+/* Ending: the epilogue and summary close the volume */
+.ending {
+  margin-top: 2.5rem;
+}
+.ending-summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1.2rem;
+  margin: 2rem 0 0;
+  padding-top: 1.2rem;
+  border-top: 1px solid currentColor;
+}
+.ending-summary dt {
+  font-variant: small-caps;
+  letter-spacing: 0.05em;
+}
+.ending-summary dd {
+  margin: 0;
+}
+.ending-summary ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}

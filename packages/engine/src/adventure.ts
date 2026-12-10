@@ -12,13 +12,14 @@ import {
   type RewardTier,
 } from './rulebook.ts';
 import type { Boss, SignificantNpc, SkeletonLocation } from './skeleton.ts';
-import { applyQuestCall, type Quest, type QuestStatus } from './quests.ts';
+import { applyExtraPath, applyQuestCall, type ExtraPathCost, type Quest, type QuestStatus } from './quests.ts';
 import { settleRetryLocks, type RetryLock } from './retryLocks.ts';
 import type { RolledSkillCheck } from './skillCheck.ts';
 import { travelErrors } from './travel.ts';
 import { applyNpcCall, meetPresentNpcs } from './npcs.ts';
 import { settleLevel } from './levelling.ts';
 import { rest } from './resting.ts';
+import { settleEnding, type Ending } from './endings.ts';
 import {
   combatChoiceErrors,
   customCombatActionErrors,
@@ -87,6 +88,13 @@ export type NarratorToolCall =
       // The main-quest path that completed it, or one that can no longer be taken.
       pathId?: string;
       blockPath?: string;
+    }
+  // Offered once, when every main-quest path is blocked; it costs a passed Skill Check or crowns.
+  | {
+      tool: 'add_main_quest_path';
+      path: { id: string; name: string; description: string };
+      cost: ExtraPathCost;
+      reason: string;
     };
 
 export interface Location extends Omit<SkeletonLocation, 'connections'> {
@@ -131,9 +139,9 @@ export interface AdventureState {
   combat?: Combat;
   // Set once the Adventure is over; nothing more can be done in it.
   ending?: Ending;
+  // The Narrator's one closing call, drawn from the Chronicle.
+  epilogue?: string;
 }
-
-export type Ending = 'Defeat';
 
 export type Command =
   | {
@@ -159,6 +167,8 @@ export type Command =
   | { type: 'rest'; narration: string; suggestedActions: SuggestedAction[] }
   // The action is not used up, but a failed roll the Player has already seen still stands.
   | { type: 'abandonPlayerAction'; rolledCheck?: RolledSkillCheck }
+  // The Narrator's one call after an Ending.
+  | { type: 'writeEpilogue'; epilogue: string }
   | {
       type: 'openAdventure';
       narration: string;
@@ -184,8 +194,9 @@ export interface ApplyResult {
 
 export function apply(state: AdventureState, command: Command): ApplyResult {
   const applied = applyCommand(state, command);
-  const levelled = settleLevel(applied.state);
-  if (!levelled.events.length) return applied;
+  const settled = settleLevel(applied.state);
+  const levelled = { ...settled, state: settleEnding(settled.state) };
+  if (!levelled.events.length) return { ...applied, state: levelled.state };
   // A Scene opened by the outcome follows the level-up, which belongs to the moment just ended.
   const sceneAt = applied.events.at(-1)?.type === 'sceneStarted' ? -1 : applied.events.length;
   return {
@@ -282,6 +293,10 @@ function applyCommand(state: AdventureState, command: Command): ApplyResult {
         events: [],
       };
     }
+    case 'writeEpilogue':
+      if (!state.ending || state.epilogue !== undefined)
+        throw new Error('Only a newly ended Adventure takes an epilogue.');
+      return { state: { ...state, epilogue: command.epilogue }, events: [] };
     case 'openAdventure': {
       // Arriving at the starting location opens a Scene even if the Narrator named none.
       const { events: scenes } = applyToolCalls(state, command.toolCalls);
@@ -410,6 +425,8 @@ function applyToolCall(state: AdventureState, call: NarratorToolCall): Applied {
       return { ...startCombat(state, call), changes: [] };
     case 'update_quest':
       return { ...applyQuestCall(state, call), events: [] };
+    case 'add_main_quest_path':
+      return { ...applyExtraPath(state, call), events: [] };
     case 'propose_consequence': {
       const note = `A ${call.tier} ${call.kind}: ${call.reason}`;
       const noted = addToChronicle(state, `${note}.`);
