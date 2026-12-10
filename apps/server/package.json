@@ -1,0 +1,17 @@
+{
+  "name": "@dap/server",
+  "private": true,
+  "type": "module",
+  "exports": { "./api": "./src/api/schemas.ts" },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@dap/engine": "*",
+    "fastify": "^5.12.8",
+    "fastify-type-provider-zod": "^7.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": { "tsx": "^4.23.15" }
+}
