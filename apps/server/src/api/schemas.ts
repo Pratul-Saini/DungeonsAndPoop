@@ -116,10 +116,21 @@ export const adventureSummarySchema = z.object({
 });
 export type AdventureSummary = z.infer<typeof adventureSummarySchema>;
 
+// Discovered locations only: the engine leaves the rest out.
+export const mapSchema = z.object({
+  currentLocationId: z.string(),
+  locations: z.array(
+    z.object({ id: z.string(), name: z.string(), description: z.string(), safe: z.boolean(), connections: z.array(z.string()) }),
+  ),
+});
+export type MapView = z.infer<typeof mapSchema>;
+
 export const adventureViewSchema = z.object({
   id: z.string(),
   title: z.string(),
   location: z.string(),
+  map: mapSchema,
+  chronicle: z.array(z.string()),
   character: characterViewSchema,
   sheet: sheetSchema,
   changedDrawers: z.array(drawerSchema),

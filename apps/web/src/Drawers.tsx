@@ -5,6 +5,7 @@ import type { AdventureView, DirectCommandRequest, DrawerName, ItemView } from '
 const RIBBONS: { key: DrawerName; label: string; glyph: string }[] = [
   { key: 'character', label: 'Character', glyph: '☙' },
   { key: 'inventory', label: 'Inventory', glyph: '⚱' },
+  { key: 'map', label: 'Map & Chronicle', glyph: '✦' },
 ];
 
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
@@ -119,6 +120,7 @@ export function Drawers({
             <div className="drawer-body">
               {open === 'character' && <CharacterDrawer adventure={adventure} />}
               {open === 'inventory' && <InventoryDrawer adventure={adventure} busy={busy} onCommand={onCommand} />}
+              {open === 'map' && <MapDrawer adventure={adventure} />}
             </div>
           </>
         )}
@@ -287,6 +289,38 @@ function InventoryDrawer({
         );
       })}
       {!inventory.length && <p className="small">Nothing but lint.</p>}
+    </>
+  );
+}
+
+function MapDrawer({ adventure: { map, chronicle } }: { adventure: AdventureView }) {
+  const nameOf = (id: string) => map.locations.find((l) => l.id === id)?.name ?? id;
+  return (
+    <>
+      <h3>Places found</h3>
+      <ul className="list">
+        {map.locations.map((l) => (
+          <li key={l.id} className={l.id === map.currentLocationId ? 'is-here' : undefined}>
+            <strong>{l.name}</strong>
+            {l.id === map.currentLocationId && <span className="tag">you are here</span>}
+            {l.safe && <span className="tag">safe to rest</span>}
+            <div className="small">{l.description}</div>
+            {l.connections.length > 0 && <div className="small">Paths to {l.connections.map(nameOf).join(', ')}</div>}
+          </li>
+        ))}
+      </ul>
+      <p className="small">Places not yet found stay off this map.</p>
+
+      <h3>Chronicle</h3>
+      {chronicle.length ? (
+        <ol className="list chronicle">
+          {chronicle.map((entry, i) => (
+            <li key={i}>{entry}</li>
+          ))}
+        </ol>
+      ) : (
+        <p className="small">Nothing of note yet.</p>
+      )}
     </>
   );
 }

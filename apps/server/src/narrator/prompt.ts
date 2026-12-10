@@ -19,11 +19,14 @@ When an action is impossible, refuse it in-world: describe why it cannot happen,
 
 Skill Checks: routine actions simply happen. When the outcome is genuinely uncertain, add one request_skill_check naming the target, the attribute, the Difficulty (Easy, Moderate or Hard) and a situational modifier from ${BALANCE.situationalModifier.min} to ${BALANCE.situationalModifier.max} with its reason. Your narration then only leads up to the attempt, without revealing how it turns out; the engine rolls the die and asks you again to narrate the result. If the Player chose a suggestion that carries a check, request exactly that check.
 
+Travel: when the Character leaves for one of the exits, add one move_to with its id; the engine opens a new Scene there, titled with the place's name unless you add start_scene. An undiscovered exit is a way the Character has not yet taken, so describe it as unknown ground. Never move in the same response as a Skill Check.
+
 A failed Skill Check locks that attribute against that target until the Character's circumstances change. Never request a locked check (listed in the state as retryLocks); a different attribute against the same target, or a different approach, is fine.`;
 
 const OUTCOME = `Narrate how the attempt turns out, true to the Degree of Success: an Exceptional Success brings an extra benefit; a Partial Success succeeds at a cost; a Failure does not achieve what was intended; a Severe Failure fails and makes things worse. After a Partial Success or a Severe Failure you must add one propose_consequence (tier minor, moderate or major; kind harm, loss or complication) with its reason; you may add one after a Failure; never after a Success. Do not request another Skill Check, and do not state the numbers, which the Player has already seen.`;
 
-export function buildPrompt({ adventure, recentExchanges, chronicle, playerAction, skillCheck, retry }: NarratorRequest): NarratorPrompt {
+export function buildPrompt({ adventure, recentExchanges, playerAction, skillCheck, retry }: NarratorRequest): NarratorPrompt {
+  const { chronicle } = adventure;
   const sections = [
     section('State', JSON.stringify(snapshot(adventure))),
     section('Chronicle', chronicle.length ? chronicle.map((e) => `- ${e}`).join('\n') : '(nothing of note yet)'),
@@ -67,7 +70,10 @@ function snapshot(state: AdventureState) {
     title: state.title,
     premise: state.world.premise,
     location: { name: here.name, description: here.description, safe: here.safe },
-    exits: here.connections.map((id) => locations.find((l) => l.id === id)?.name),
+    exits: here.connections.map((id) => {
+      const { name, discovered } = locations.find((l) => l.id === id)!;
+      return { id, name, discovered };
+    }),
     peopleHere: npcs.filter((n) => n.locationId === here.id),
     mainQuest,
     character: state.character,

@@ -4,6 +4,7 @@ import { BALANCE, type Attribute, type ConsequenceKind, type ConsequenceTier, ty
 import type { Boss, MainQuest, SignificantNpc, SkeletonLocation } from './skeleton.ts';
 import { settleRetryLocks, type RetryLock } from './retryLocks.ts';
 import type { RolledSkillCheck } from './skillCheck.ts';
+import { travelErrors } from './travel.ts';
 
 export type ActionSource = 'suggested' | 'custom' | 'combat';
 
@@ -32,6 +33,7 @@ export type Classification = 'guaranteed' | 'uncertain' | 'impossible';
 // Proposals from the Narrator; the engine decides whether and how they apply.
 export type NarratorToolCall =
   | { tool: 'start_scene'; title: string }
+  | { tool: 'move_to'; locationId: string }
   | {
       tool: 'request_skill_check';
       targetId: string;
@@ -66,6 +68,8 @@ export interface AdventureState {
   suggestedActions: SuggestedAction[];
   retryLocks: RetryLock[];
   world: World;
+  // The Narrator's long-term memory, written by the engine alone (ADR-0003).
+  chronicle: string[];
   // Drawers whose contents changed since the Player last opened them.
   changedDrawers: Drawer[];
 }
@@ -112,7 +116,8 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
       }
       const { skillCheck } = command;
       const leadIn = applyToolCalls({ ...state, suggestedActions: command.suggestedActions }, skillCheck?.leadInToolCalls);
-      const outcome = applyToolCalls(leadIn.state, command.toolCalls);
+      const checked = skillCheck ? chronicleCheck(leadIn.state, skillCheck.check) : leadIn.state;
+      const outcome = applyToolCalls(checked, command.toolCalls);
       const changes = [...leadIn.changes, ...outcome.changes, ...describeChanges(state.character, outcome.state.character)];
       return {
         state: markChangedDrawers(state, settleRetryLocks(outcome.state, skillCheck?.check)),
@@ -131,15 +136,18 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
         ],
       };
     }
-    case 'abandonPlayerAction':
-      return { state: settleRetryLocks(state, command.rolledCheck), events: [] };
+    case 'abandonPlayerAction': {
+      const { rolledCheck } = command;
+      return { state: settleRetryLocks(rolledCheck ? chronicleCheck(state, rolledCheck) : state, rolledCheck), events: [] };
+    }
     case 'openAdventure': {
       // Arriving at the starting location opens a Scene even if the Narrator named none.
       const { events: scenes } = applyToolCalls(state, command.toolCalls);
+      const began = addToChronicle(state, `The Adventure began at ${currentLocation(state).name}.`);
       return {
-        state: settleRetryLocks({ ...state, suggestedActions: command.suggestedActions }),
+        state: settleRetryLocks({ ...began, suggestedActions: command.suggestedActions }),
         events: [
-          ...(scenes.length ? scenes : [{ type: 'sceneStarted' as const, title: currentLocation(state).name }]),
+          ...withArrivalScene(state, scenes),
           { type: 'narrated', text: command.narration },
         ],
       };
@@ -159,13 +167,21 @@ interface Applied {
 }
 
 function applyToolCalls(state: AdventureState, calls: NarratorToolCall[] = []): Applied {
-  return calls.reduce<Applied>(
+  const applied = calls.reduce<Applied>(
     (applied, call) => {
       const next = applyToolCall(applied.state, call);
       return { state: next.state, events: [...applied.events, ...next.events], changes: [...applied.changes, ...next.changes] };
     },
     { state, events: [], changes: [] },
   );
+  const arrived = applied.state.locationId !== state.locationId;
+  return arrived ? { ...applied, events: withArrivalScene(applied.state, applied.events) } : applied;
+}
+
+// Entering a location opens a Scene even if the Narrator named none.
+function withArrivalScene(state: AdventureState, events: AdventureEvent[]): AdventureEvent[] {
+  if (events.some((e) => e.type === 'sceneStarted')) return events;
+  return [...events, { type: 'sceneStarted', title: currentLocation(state).name }];
 }
 
 // The Skill Check itself is applied from the Command, already rolled.
@@ -173,16 +189,38 @@ function applyToolCall(state: AdventureState, call: NarratorToolCall): Applied {
   switch (call.tool) {
     case 'start_scene':
       return { state, events: [{ type: 'sceneStarted', title: call.title }], changes: [] };
+    case 'move_to': {
+      // The game loop sends a bad move back to the Narrator, so reaching here with one is a bug.
+      const [error] = travelErrors(state, [call]);
+      if (error) throw new Error(error);
+      const destination = state.world.locations.find((l) => l.id === call.locationId)!;
+      const locations = state.world.locations.map((l) => (l === destination ? { ...l, discovered: true } : l));
+      const moved = { ...state, locationId: destination.id, world: { ...state.world, locations } };
+      return {
+        state: addToChronicle(moved, `${destination.discovered ? 'Travelled to' : 'Discovered'} ${destination.name}.`),
+        events: [],
+        changes: destination.discovered ? [] : [`Discovered ${destination.name}`],
+      };
+    }
     case 'request_skill_check':
       return { state, events: [], changes: [] };
     case 'propose_consequence': {
       const note = `A ${call.tier} ${call.kind}: ${call.reason}`;
-      if (call.kind !== 'harm') return { state, events: [], changes: [note] };
+      const noted = addToChronicle(state, `${note}.`);
+      if (call.kind !== 'harm') return { state: noted, events: [], changes: [note] };
       // A consequence wounds but never defeats: Defeat comes from Combat.
       const health = Math.max(1, state.character.health - BALANCE.harm[call.tier]);
-      return { state: { ...state, character: { ...state.character, health } }, events: [], changes: [note] };
+      return { state: { ...noted, character: { ...state.character, health } }, events: [], changes: [note] };
     }
   }
+}
+
+function addToChronicle(state: AdventureState, entry: string): AdventureState {
+  return { ...state, chronicle: [...state.chronicle, entry] };
+}
+
+function chronicleCheck(state: AdventureState, { degree, attribute, targetId, reason }: RolledSkillCheck): AdventureState {
+  return addToChronicle(state, `${/^[AEIOU]/.test(degree) ? 'An' : 'A'} ${degree} on ${attribute} against "${targetId}"${reason ? ` (${reason})` : ''}.`);
 }
 
 function describeChanges(before: Character, after: Character): string[] {

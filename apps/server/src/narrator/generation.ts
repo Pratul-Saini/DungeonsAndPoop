@@ -97,5 +97,9 @@ export const STEP_DEFINITIONS: Steps & Record<GenerationStep, unknown> = {
       return names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
     },
   },
-  opening: { schema: narratorResponseSchema, check: () => [] },
+  opening: {
+    schema: narratorResponseSchema,
+    check: ({ toolCalls }) =>
+      toolCalls.some((c) => c.tool !== 'start_scene') ? ['The opening page only opens a Scene: propose no other tool calls.'] : [],
+  },
 };

@@ -1,3 +1,4 @@
+import { currentLocation } from '@dap/engine';
 import { GeminiNarrator } from './gemini.ts';
 import type { NarratorModel } from './model.ts';
 import { ScriptedNarrator } from './scripted.ts';
@@ -18,14 +19,17 @@ export function narratorFromEnv(env: NodeJS.ProcessEnv): NarratorModel {
   }
 }
 
-// Offers a suggestion with a Skill Check, so the dice ledger can be played without spending quota.
+const TRAVEL = 'Take a path onward';
+
+// Offers a Skill Check and travel, so the dice ledger and the map can be played without spending quota.
 function echoNarrator(): NarratorModel {
   const suggestedActions = [
     { label: 'Listen for the bell again' },
     { label: 'Force the chapel door', check: { targetId: 'chapel-door', attribute: 'Strength', difficulty: 'Hard' } },
+    { label: TRAVEL },
   ];
   return new ScriptedNarrator(
-    ({ playerAction, skillCheck }) => {
+    ({ adventure, playerAction, skillCheck }) => {
       if (skillCheck) {
         const fellShort = skillCheck.degree === 'Partial Success' || skillCheck.degree === 'Severe Failure';
         return {
@@ -33,6 +37,12 @@ function echoNarrator(): NarratorModel {
           suggestedActions,
           toolCalls: fellShort ? [{ tool: 'propose_consequence', tier: 'minor', kind: 'harm', reason: 'A splinter of rotten oak' }] : [],
         };
+      }
+      if (playerAction.text === TRAVEL) {
+        const exits = currentLocation(adventure).connections;
+        // Varies the path taken, so repeated travel wanders rather than going back and forth.
+        const locationId = exits[adventure.chronicle.length % exits.length]!;
+        return { narration: 'You follow the path through the reeds.', suggestedActions, toolCalls: [{ tool: 'move_to', locationId }] };
       }
       const check = playerAction.check;
       return {

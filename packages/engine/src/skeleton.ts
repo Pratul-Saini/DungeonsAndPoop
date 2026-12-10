@@ -132,7 +132,7 @@ export function beginAdventure(character: Character, skeleton: AdventureSkeleton
   };
   return {
     ok: true,
-    state: { title: skeleton.title, locationId: skeleton.startingLocationId, character, suggestedActions: [], retryLocks: [], world, changedDrawers: [] },
+    state: { title: skeleton.title, locationId: skeleton.startingLocationId, character, suggestedActions: [], retryLocks: [], world, chronicle: [], changedDrawers: [] },
   };
 }
 

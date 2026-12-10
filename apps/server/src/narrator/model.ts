@@ -25,7 +25,6 @@ export interface RejectedResponse {
 export interface NarratorRequest {
   adventure: AdventureState;
   recentExchanges: LogEntry[];
-  chronicle: string[];
   playerAction: PlayerAction;
   // Present on the second call, once the Skill Check the first call requested has been rolled.
   skillCheck?: RolledSkillCheck;
@@ -54,6 +53,9 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
   z
     .object({ tool: z.literal('start_scene'), title: z.string().min(1).max(80) })
     .describe('Open a new Scene with a chapter title, when the place or situation changes decisively.'),
+  z
+    .object({ tool: z.literal('move_to'), locationId: z.string().min(1).describe('Id of one of the exits of the current location.') })
+    .describe('The Character leaves for a connected location. At most one, and never alongside a Skill Check.'),
   z
     .object({
       tool: z.literal('request_skill_check'),

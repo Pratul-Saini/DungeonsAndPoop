@@ -63,7 +63,7 @@ describe('state changed by a Player Action', () => {
     degree: 'Partial Success',
   } as const;
 
-  it('is entered after the narration, listing each change, and marks the Character drawer', () => {
+  it('is entered after the narration, listing each change, and marks the drawers it changed', () => {
     const { state, events } = apply(adventure(), {
       type: 'resolvePlayerAction',
       action: { text: 'I shoulder the door', source: 'custom' },
@@ -80,7 +80,7 @@ describe('state changed by a Player Action', () => {
       { type: 'stateChanged', changes: ['A moderate harm: A wrenched shoulder', 'Health 20 → 14'] },
     ]);
     expect(state.character.health).toBe(14);
-    expect(state.changedDrawers).toEqual(['character']);
+    expect(state.changedDrawers).toEqual(['character', 'map']);
   });
 
   it('enters nothing when the action changed nothing', () => {

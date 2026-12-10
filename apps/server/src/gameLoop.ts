@@ -8,6 +8,8 @@ import {
   isLocked,
   outcomeErrors,
   rollSkillCheck,
+  travelErrors,
+  discoveredMap,
   type AdventureEvent,
   type AdventureSkeleton,
   type Character,
@@ -101,7 +103,6 @@ export async function takePlayerAction(
   const request: NarratorRequest = {
     adventure: adventure.state,
     recentExchanges: recentExchanges(adventure.log),
-    chronicle: [],
     playerAction,
   };
   const announce = (response: NarratorResponse) =>
@@ -109,7 +110,7 @@ export async function takePlayerAction(
 
   const first = await narrate(request, narrator, emit, (response) => {
     const announced = announce(response);
-    return announced.ok ? [] : announced.errors;
+    return [...(announced.ok ? [] : announced.errors), ...travelErrors(adventure.state, response.toolCalls)];
   });
   if (!first) return notUsedUp();
 
@@ -120,7 +121,10 @@ export async function takePlayerAction(
     emit({ type: 'skillCheckAnnounced', check: announced.check });
     const check = rollSkillCheck(announced.check, dice);
     emit({ type: 'skillCheckResolved', check });
-    const second = await narrate({ ...request, skillCheck: check }, narrator, emit, (r) => outcomeErrors(check, r.toolCalls));
+    const second = await narrate({ ...request, skillCheck: check }, narrator, emit, (r) => [
+      ...outcomeErrors(check, r.toolCalls),
+      ...travelErrors(adventure.state, r.toolCalls),
+    ]);
     if (!second) {
       const kept = keepFailedRoll(adventure, check, store, emit);
       return kept ? undefined : notUsedUp();
@@ -227,6 +231,8 @@ export function toView({ id, state, log }: StoredAdventure): AdventureView {
     location: currentLocation(state).name,
     character: state.character,
     sheet: characterSheet(state.character),
+    map: discoveredMap(state),
+    chronicle: state.chronicle,
     changedDrawers: state.changedDrawers,
     suggestedActions: state.suggestedActions,
     log,
