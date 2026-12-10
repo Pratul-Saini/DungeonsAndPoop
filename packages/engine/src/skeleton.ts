@@ -1,6 +1,7 @@
 import type { AdventureState, World } from './adventure.ts';
 import type { Character } from './character.ts';
 import { BALANCE } from './rulebook.ts';
+import { mainQuest } from './quests.ts';
 
 // Identity only (ADR-0002): the Narrator writes no numbers here; the engine derives them in beginAdventure.
 export interface SkeletonLocation {
@@ -133,7 +134,7 @@ export function beginAdventure(character: Character, skeleton: AdventureSkeleton
       connections: [...connections.get(location.id)!],
       discovered: location.id === skeleton.startingLocationId,
     })),
-    mainQuest: skeleton.mainQuest,
+    quests: [mainQuest(skeleton.mainQuest)],
     boss: { ...skeleton.boss, level: BALANCE.bossLevel },
     npcs: skeleton.significantNpcs.map((npc) => ({
       ...npc,

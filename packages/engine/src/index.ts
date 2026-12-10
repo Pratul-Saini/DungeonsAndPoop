@@ -11,3 +11,4 @@ export * from './travel.ts';
 export * from './npcs.ts';
 export * from './combat.ts';
 export * from './levelling.ts';
+export * from './quests.ts';

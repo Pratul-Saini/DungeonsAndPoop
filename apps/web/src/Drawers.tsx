@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ATTRIBUTES, BALANCE, type Attribute } from '@dap/engine';
-import type { AdventureView, DirectCommandRequest, DrawerName, ItemView } from '@dap/server/api';
+import type { AdventureView, DirectCommandRequest, DrawerName, ItemView, JournalView } from '@dap/server/api';
 
 const RIBBONS: { key: DrawerName; label: string; glyph: string }[] = [
   { key: 'character', label: 'Character', glyph: '☙' },
   { key: 'inventory', label: 'Inventory', glyph: '⚱' },
+  { key: 'journal', label: 'Journal', glyph: '✒' },
   { key: 'people', label: 'People', glyph: '❦' },
   { key: 'map', label: 'Map & Chronicle', glyph: '✦' },
 ];
@@ -124,6 +125,7 @@ export function Drawers({
             <div className="drawer-body">
               {open === 'character' && <CharacterDrawer adventure={adventure} busy={busy} onCommand={onCommand} />}
               {open === 'inventory' && <InventoryDrawer adventure={adventure} busy={busy} onCommand={onCommand} />}
+              {open === 'journal' && <JournalDrawer adventure={adventure} />}
               {open === 'people' && <PeopleDrawer adventure={adventure} />}
               {open === 'map' && <MapDrawer adventure={adventure} />}
             </div>
@@ -324,6 +326,63 @@ function InventoryDrawer({
         );
       })}
       {!inventory.length && <p className="small">Nothing but lint.</p>}
+    </>
+  );
+}
+
+const QUEST_GROUPS: { key: keyof JournalView; heading: string }[] = [
+  { key: 'active', heading: 'Active' },
+  { key: 'completed', heading: 'Completed' },
+  { key: 'failed', heading: 'Failed' },
+];
+
+const PATH_NOTES = { open: null, blocked: 'blocked', taken: 'the way you took' } as const;
+
+function JournalDrawer({ adventure: { journal } }: { adventure: AdventureView }) {
+  return (
+    <>
+      {QUEST_GROUPS.map(({ key, heading }) => {
+        const quests = journal[key];
+        if (!quests.length && key !== 'active') return null;
+        return (
+          <div key={key}>
+            <h3>{heading}</h3>
+            {!quests.length && <p className="small">No quest in hand.</p>}
+            <ul className="list">
+              {quests.map((q) => (
+                <li key={q.id} className={key === 'active' ? undefined : 'is-finished'}>
+                  <strong>{q.name}</strong>
+                  {q.main && <span className="tag">main quest</span>}
+                  <div className="small">{q.description}</div>
+                  {q.objectives.length > 0 && (
+                    <ul className="objectives">
+                      {q.objectives.map((o, i) => (
+                        <li key={i} className={o.done ? 'is-done' : undefined}>
+                          {o.done ? '☑' : '☐'} {o.text}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {q.paths && (
+                    <>
+                      <div className="small">Any one of these ways will see it done:</div>
+                      <ul className="objectives">
+                        {q.paths.map((p) => (
+                          <li key={p.name} className={p.status === 'blocked' ? 'is-blocked' : undefined}>
+                            <em>{p.name}</em>
+                            {PATH_NOTES[p.status] && <span className="tag">{PATH_NOTES[p.status]}</span>}
+                            <div className="small">{p.description}</div>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
     </>
   );
 }

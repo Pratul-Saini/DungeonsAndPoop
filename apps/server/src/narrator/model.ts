@@ -100,6 +100,17 @@ const entityIdentitySchema = z.discriminatedUnion('kind', [
       contents: z.array(itemIdentitySchema).describe('What is inside; may be empty.'),
     })
     .describe('A chest, corpse, cache or the like, created as it is first opened.'),
+  z
+    .strictObject({
+      kind: z.literal('quest'),
+      id,
+      name: z.string().min(1).max(80),
+      description: z.string().max(300),
+      giverId: id.optional().describe('Id of the Significant NPC who asked for it.'),
+      tier: z.enum(REWARD_TIERS).describe('How big the task is; the engine sets the reward from it.'),
+      objectives: z.array(z.strictObject({ id, text: z.string().min(1).max(120) })).min(1).max(3),
+    })
+    .describe('A side quest the Character has just agreed to take on.'),
 ]);
 
 export const toolCallSchema = z.discriminatedUnion('tool', [
@@ -160,6 +171,18 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
   z
     .object({ tool: z.literal('start_combat'), enemyIds: z.array(id).min(1).describe('Ids of Enemies here, created earlier if new.') })
     .describe('Combat breaks out against Enemies here; the engine runs it Round by Round from the Player’s choices.'),
+  z
+    .object({
+      tool: z.literal('update_quest'),
+      questId: id,
+      reason: z.string().min(1).max(120).describe('What happened, for the Chronicle.'),
+      completeObjective: id.optional().describe('Id of an objective the Character has just achieved.'),
+      addObjective: z.object({ id, text: z.string().min(1).max(120) }).optional().describe('A task the quest has just revealed.'),
+      status: z.enum(['Completed', 'Failed']).optional().describe('Once the quest is done, or can no longer be done. Final.'),
+      pathId: id.optional().describe('The main-quest path that completed it.'),
+      blockPath: id.optional().describe('A main-quest path that can no longer be taken.'),
+    })
+    .describe('Progress on an active quest. The engine pays a completed quest’s reward.'),
 ]);
 
 // narration comes first so a streaming adapter can emit it before the rest of the JSON arrives.

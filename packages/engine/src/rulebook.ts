@@ -28,6 +28,12 @@ export const BALANCE = {
   startingCrowns: 10,
   // What overcoming a challenge pays, by Reward Tier.
   reward: { minor: { xp: 25, crowns: 5 }, moderate: { xp: 50, crowns: 15 }, major: { xp: 100, crowns: 30 } },
+  // What completing a quest pays, by the tier the Narrator sized it at; the main quest is always major.
+  questReward: { minor: { xp: 40, crowns: 10 }, moderate: { xp: 80, crowns: 25 }, major: { xp: 150, crowns: 50 } },
+  mainQuestTier: 'major',
+  // A bigger side quest must be more work, so a reward cannot be invented and claimed at once.
+  questObjectivesByTier: { minor: 1, moderate: 2, major: 3 },
+  maxActiveSideQuests: 3,
   // The tier a check's Difficulty can justify, so an easy feat cannot be farmed for major rewards.
   rewardCap: { Easy: 'minor', Moderate: 'moderate', Hard: 'major' },
   // Highest rarity found as ordinary loot, by Character level from 1.

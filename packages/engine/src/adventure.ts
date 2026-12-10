@@ -10,7 +10,8 @@ import {
   type Relationship,
   type RewardTier,
 } from './rulebook.ts';
-import type { Boss, MainQuest, SignificantNpc, SkeletonLocation } from './skeleton.ts';
+import type { Boss, SignificantNpc, SkeletonLocation } from './skeleton.ts';
+import { applyQuestCall, type Quest, type QuestStatus } from './quests.ts';
 import { settleRetryLocks, type RetryLock } from './retryLocks.ts';
 import type { RolledSkillCheck } from './skillCheck.ts';
 import { travelErrors } from './travel.ts';
@@ -73,7 +74,18 @@ export type NarratorToolCall =
   | { tool: 'shift_relationship'; npcId: string; step: 1 | -1; reason: string }
   | { tool: 'record_npc_memory'; npcId: string; text: string }
   | { tool: 'kill_npc'; npcId: string; reason: string }
-  | { tool: 'start_combat'; enemyIds: string[] };
+  | { tool: 'start_combat'; enemyIds: string[] }
+  | {
+      tool: 'update_quest';
+      questId: string;
+      reason: string;
+      completeObjective?: string;
+      addObjective?: { id: string; text: string };
+      status?: Exclude<QuestStatus, 'Active'>;
+      // The main-quest path that completed it, or one that can no longer be taken.
+      pathId?: string;
+      blockPath?: string;
+    };
 
 export interface Location extends Omit<SkeletonLocation, 'connections'> {
   connections: string[];
@@ -92,7 +104,8 @@ export interface Npc extends SignificantNpc {
 export interface World {
   premise: string;
   locations: Location[];
-  mainQuest: MainQuest;
+  // The main quest first, then side quests in the order they were taken on.
+  quests: Quest[];
   boss: Boss & { level: number };
   npcs: Npc[];
   // Created during play and kept, so the world does not shift under the Character.
@@ -349,6 +362,8 @@ function applyToolCall(state: AdventureState, call: NarratorToolCall): Applied {
       return { ...applyNpcCall(state, call), events: [] };
     case 'start_combat':
       return { ...startCombat(state, call), changes: [] };
+    case 'update_quest':
+      return { ...applyQuestCall(state, call), events: [] };
     case 'propose_consequence': {
       const note = `A ${call.tier} ${call.kind}: ${call.reason}`;
       const noted = addToChronicle(state, `${note}.`);

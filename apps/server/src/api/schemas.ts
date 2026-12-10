@@ -13,6 +13,7 @@ import {
   ENEMY_TYPES,
   ITEM_COMMAND_TYPES,
   RARITIES,
+  PATH_STATUSES,
   RELATIONSHIPS,
   RESOURCES,
   STATUS_EFFECTS,
@@ -166,6 +167,17 @@ export const personSchema = z.object({
 });
 export type PersonView = z.infer<typeof personSchema>;
 
+const questSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  main: z.boolean(),
+  objectives: z.array(z.object({ text: z.string(), done: z.boolean() })),
+  paths: z.array(z.object({ name: z.string(), description: z.string(), status: z.enum(PATH_STATUSES) })).optional(),
+});
+export const journalSchema = z.object({ active: z.array(questSchema), completed: z.array(questSchema), failed: z.array(questSchema) });
+export type JournalView = z.infer<typeof journalSchema>;
+
 const combatOutcomeSchema = z.enum(COMBAT_OUTCOMES);
 
 // Derived by the engine, so the UI holds no rules.
@@ -203,6 +215,7 @@ export const adventureViewSchema = z.object({
   location: z.string(),
   map: mapSchema,
   people: z.array(personSchema),
+  journal: journalSchema,
   chronicle: z.array(z.string()),
   character: characterViewSchema,
   sheet: sheetSchema,

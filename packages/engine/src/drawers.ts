@@ -2,8 +2,9 @@ import type { AdventureState } from './adventure.ts';
 import { characterSheet } from './character.ts';
 import { peopleMet } from './npcs.ts';
 import { discoveredMap } from './travel.ts';
+import { journal } from './quests.ts';
 
-export const DRAWERS = ['character', 'inventory', 'people', 'map'] as const;
+export const DRAWERS = ['character', 'inventory', 'journal', 'people', 'map'] as const;
 export type Drawer = (typeof DRAWERS)[number];
 
 // What each drawer shows, so a change is noticed only when the Player would see it.
@@ -13,6 +14,7 @@ const CONTENTS: Record<Drawer, (state: AdventureState) => unknown> = {
     return [rest, characterSheet(character)];
   },
   inventory: ({ character }) => [character.inventory, character.crowns],
+  journal,
   people: peopleMet,
   map: (state) => [discoveredMap(state), state.chronicle],
 };

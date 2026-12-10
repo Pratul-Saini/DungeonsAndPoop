@@ -1,4 +1,4 @@
-import { allowedRarities, BALANCE, combatView, currentLocation, type AdventureState, type CombatOutcome, type SkillCheck } from '@dap/engine';
+import { allowedRarities, BALANCE, combatView, currentLocation, MAIN_QUEST_ID, type AdventureState, type CombatOutcome, type SkillCheck } from '@dap/engine';
 import type { GenerationStep, LogEntry } from '../api/schemas.ts';
 import type { GenerationRequest, NarratorRequest, RejectedResponse } from './model.ts';
 
@@ -29,7 +29,9 @@ People: voice each person in peopleHere true to their personality, motivations, 
 
 Combat: when Combat breaks out, create any new Enemies with create_entity (kind enemy) and add one start_combat naming them; never start one if the Character could still talk, sneak or bargain their way out and has not chosen Combat. The engine then resolves each Round from the Player's choice and asks you only to describe it. If the Player tries something of their own in Combat, it is always uncertain: request one Skill Check against the Enemy it is aimed at, and make no other change; the engine turns the result into the Character's turn.
 
-Rewards: after a Skill Check that succeeded at overcoming a real challenge, you may add one propose_reward (${Object.entries(BALANCE.rewardCap).map(([difficulty, tier]) => `up to ${tier} for ${difficulty}`).join(', ')}) with its reason; the engine turns it into XP and crowns.`;
+Rewards: after a Skill Check that succeeded at overcoming a real challenge, you may add one propose_reward (${Object.entries(BALANCE.rewardCap).map(([difficulty, tier]) => `up to ${tier} for ${difficulty}`).join(', ')}) with its reason; the engine turns it into XP and crowns.
+
+Quests: the main quest ("${MAIN_QUEST_ID}") is completed by any one of its paths. When a person here asks the Character for help and the Character agrees, take on a side quest with create_entity (kind quest): its giver, 1 to 3 objectives and a tier sized to the task; the engine sets its reward. Report progress with update_quest: completeObjective or addObjective as things happen, status Completed once it is truly done (never in the action that took it on) and Failed once it can no longer be done; a finished quest never changes again. To complete the main quest, give the pathId that did it. When something makes one of its paths impossible (the person it relies on is dead, the means destroyed), add update_quest with blockPath; the main quest is never simply Failed.`;
 
 const ROUND = `Describe this Combat Round in one vivid paragraph, true to every line of the engine's ledger and in its order, without stating the numbers. Propose no tool calls: the engine has already applied everything. If the Combat has ended, close it and give 2 to 4 suggested actions for afterwards; otherwise give any 2 suggestions, which are not shown.`;
 
@@ -85,7 +87,7 @@ export function buildGenerationPrompt({ step, character, skeleton, retry }: Gene
 
 function snapshot(state: AdventureState) {
   const here = currentLocation(state);
-  const { mainQuest, locations, npcs } = state.world;
+  const { locations, npcs, quests } = state.world;
   return {
     title: state.title,
     premise: state.world.premise,
@@ -108,7 +110,9 @@ function snapshot(state: AdventureState) {
     combat: combatView(state),
     containersHere: state.world.containers.filter((c) => c.locationId === here.id).map(({ id, name, items }) => ({ id, name, items })),
     lootRarityLimit: allowedRarities(state.character.level, 'loot').at(-1),
-    mainQuest,
+    // Objective and path ids are given so update_quest can name them.
+    activeQuests: quests.filter((q) => q.status === 'Active').map(({ status: _, tier: __, ...quest }) => quest),
+    finishedQuests: quests.filter((q) => q.status !== 'Active').map(({ name, status }) => `${name} (${status})`),
     character: state.character,
     retryLocks: state.retryLocks.map(({ targetId, attribute }) => ({ targetId, attribute })),
   };

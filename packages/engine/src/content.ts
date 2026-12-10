@@ -18,6 +18,7 @@ import {
 import type { SignificantNpc } from './skeleton.ts';
 import { npcCallErrors } from './npcs.ts';
 import { startCombatErrors } from './combat.ts';
+import { questCallErrors, withSideQuest, type SideQuestIdentity } from './quests.ts';
 import { succeeded, type RolledSkillCheck } from './skillCheck.ts';
 
 // Identity only (ADR-0002): the engine sets every number, quantity included.
@@ -30,7 +31,8 @@ export type EntityIdentity =
   | ({ kind: 'npc' } & Omit<SignificantNpc, 'locationId' | 'allies'>)
   | { kind: 'enemy'; id: string; name: string; description: string; type: EnemyTypeName; tier: EnemyTier }
   // Created as it is first opened, so its contents are fixed from then on.
-  | { kind: 'container'; id: string; name: string; contents: ItemIdentity[] };
+  | { kind: 'container'; id: string; name: string; contents: ItemIdentity[] }
+  | SideQuestIdentity;
 
 export interface Container {
   id: string;
@@ -93,6 +95,7 @@ export function contentErrors(state: AdventureState, toolCalls: NarratorToolCall
   }
   errors.push(...npcCallErrors(state, toolCalls, check));
   errors.push(...startCombatErrors(state, toolCalls));
+  errors.push(...questCallErrors(state, toolCalls));
   let current = state;
   for (const call of toolCalls) {
     if (call.tool === 'move_to') current = { ...current, locationId: call.locationId };
@@ -136,6 +139,9 @@ function createEntity(state: AdventureState, entity: EntityIdentity): AdventureS
       const container: Container = { id: entity.id, name: entity.name, locationId, items: entity.contents.map(toItem) };
       const opened = { ...state, world: { ...world, containers: [...world.containers, container] } };
       return addToChronicle(opened, `Opened ${entity.name} at ${currentLocation(state).name}.`);
+    }
+    case 'quest': {
+      return addToChronicle(withSideQuest(state, entity), `Took on the quest ${entity.name}.`);
     }
   }
 }
@@ -208,7 +214,7 @@ function transferErrors(state: AdventureState, { item, from, to }: TransferCall)
 }
 
 function takenIds({ world }: AdventureState): Set<string> {
-  return new Set([CHARACTER, ...[world.locations, world.npcs, world.enemies, world.containers].flatMap((all) => all.map((e) => e.id))]);
+  return new Set([CHARACTER, ...[world.locations, world.npcs, world.enemies, world.containers, world.quests].flatMap((all) => all.map((e) => e.id))]);
 }
 
 function toItem(identity: ItemIdentity): Item {
