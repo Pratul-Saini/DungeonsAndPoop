@@ -1,18 +1,33 @@
-import type { NarratorModel, NarratorRequest } from './model.ts';
+import type { NarratorModel, NarratorRequest, NarratorStream } from './model.ts';
 
-type Script = unknown[] | ((request: NarratorRequest) => unknown);
+type Script = unknown[] | ((request: NarratorRequest) => unknown | Promise<unknown>);
 
 // Fake Narrator so tests and local dev never spend LLM quota.
 export class ScriptedNarrator implements NarratorModel {
   readonly requests: NarratorRequest[] = [];
   private readonly script: Script;
+  private readonly wordDelayMs: number;
 
-  constructor(script: Script) {
+  // wordDelayMs paces the stream like a real model in dev play; tests leave it at 0.
+  constructor(script: Script, { wordDelayMs = 0 }: { wordDelayMs?: number } = {}) {
     this.script = script;
+    this.wordDelayMs = wordDelayMs;
   }
 
-  async respond(request: NarratorRequest): Promise<unknown> {
+  async respond(request: NarratorRequest, stream: NarratorStream): Promise<unknown> {
     this.requests.push(request);
+    const response = await this.next(request);
+    const narration = (response as { narration?: unknown } | null)?.narration;
+    if (typeof narration === 'string') {
+      for (const word of narration.match(/\s*\S+\s*/g) ?? []) {
+        if (this.wordDelayMs) await new Promise((r) => setTimeout(r, this.wordDelayMs));
+        stream.narrationDelta(word);
+      }
+    }
+    return response;
+  }
+
+  private async next(request: NarratorRequest): Promise<unknown> {
     if (typeof this.script === 'function') return this.script(request);
     const next = this.script[this.requests.length - 1];
     if (next === undefined) throw new Error(`ScriptedNarrator ran out of responses after ${this.script.length}`);

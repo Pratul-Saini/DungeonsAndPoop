@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { AdventureView, LogEntry } from '@dap/server/api';
+import type { AdventureView, LogEntry, NarratorStatus, PlayerActionEvent } from '@dap/server/api';
 import { getAdventure, submitCustomAction } from './api.ts';
 
 const ADVENTURE_ID = 'starter';
 const ROMAN = ['i', 'ii', 'iii', 'iv'];
+const STATUS_TEXT: Record<NarratorStatus, string> = {
+  thinking: 'The Narrator is thinking…',
+  enteringChanges: 'Entering the changes…',
+};
 
 export function App() {
   const [adventure, setAdventure] = useState<AdventureView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<NarratorStatus>('thinking');
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const [streamed, setStreamed] = useState('');
   const [custom, setCustom] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -18,7 +25,7 @@ export function App() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
-  }, [adventure?.log.length]);
+  }, [adventure?.log.length, streamed.length]);
 
   if (!adventure) return <div className="book">{error && <p className="slip">{error}</p>}</div>;
 
@@ -29,13 +36,35 @@ export function App() {
     if (!text || busy) return;
     setBusy(true);
     setError(null);
+    setStatus('thinking');
+    setPendingAction(text);
+    setStreamed('');
     try {
-      setAdventure(await submitCustomAction(adventure.id, text));
-      setCustom('');
+      await submitCustomAction(adventure.id, text, onEvent);
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setBusy(false);
+      setPendingAction(null);
+      setStreamed('');
+    }
+  };
+
+  const onEvent = (event: PlayerActionEvent) => {
+    switch (event.type) {
+      case 'narratorStatus':
+        return setStatus(event.status);
+      case 'narrationDelta':
+        return setStreamed((text) => text + event.text);
+      case 'logEntry':
+        if (event.entry.kind === 'action') setPendingAction(null);
+        if (event.entry.kind === 'narration') setStreamed('');
+        return setAdventure((a) => a && { ...a, log: [...a.log, event.entry] });
+      case 'stateApplied':
+        setCustom('');
+        return setAdventure(event.adventure);
+      case 'error':
+        return setError(event.message);
     }
   };
 
@@ -47,7 +76,9 @@ export function App() {
       <article className="page">
         <div className="prose">
           <Log log={adventure.log} />
-          {busy && <p className="status">✒ The Narrator is thinking…</p>}
+          {pendingAction && <ActionLine text={pendingAction} source="custom" />}
+          {streamed && <p className="p">{streamed}</p>}
+          {busy && <p className="status">✒ {STATUS_TEXT[status]}</p>}
         </div>
 
         <section className={`choices ${busy ? 'is-busy' : ''}`} aria-label="What will you do?">
@@ -104,12 +135,16 @@ function Log({ log }: { log: LogEntry[] }) {
         );
       }
       case 'action':
-        return (
-          <p key={i} className="action">
-            <span className="action-dash">—</span> <em>{entry.text}</em>
-            <span className="margin-note">{entry.source === 'custom' ? 'in your own words' : 'your choice'}</span>
-          </p>
-        );
+        return <ActionLine key={i} text={entry.text} source={entry.source} />;
     }
   });
+}
+
+function ActionLine({ text, source }: { text: string; source: Extract<LogEntry, { kind: 'action' }>['source'] }) {
+  return (
+    <p className="action">
+      <span className="action-dash">—</span> <em>{text}</em>
+      <span className="margin-note">{source === 'custom' ? 'in your own words' : 'your choice'}</span>
+    </p>
+  );
 }

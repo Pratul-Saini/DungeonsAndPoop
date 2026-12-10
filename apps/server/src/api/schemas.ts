@@ -26,3 +26,15 @@ export const playerActionRequestSchema = z.object({
   text: z.string().trim().min(1).max(500),
 });
 export type PlayerActionRequest = z.infer<typeof playerActionRequestSchema>;
+
+export const narratorStatusSchema = z.enum(['thinking', 'enteringChanges']);
+export type NarratorStatus = z.infer<typeof narratorStatusSchema>;
+
+export const playerActionEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('narratorStatus'), status: narratorStatusSchema }),
+  z.object({ type: z.literal('narrationDelta'), text: z.string() }),
+  z.object({ type: z.literal('logEntry'), entry: logEntrySchema }),
+  z.object({ type: z.literal('stateApplied'), adventure: adventureViewSchema }),
+  z.object({ type: z.literal('error'), message: z.string(), actionConsumed: z.boolean() }),
+]);
+export type PlayerActionEvent = z.infer<typeof playerActionEventSchema>;

@@ -5,7 +5,7 @@ import { ScriptedNarrator } from './narrator/scripted.ts';
 const narrator = new ScriptedNarrator(({ playerAction }) => ({
   narration: `You resolve to act: “${playerAction.text}”. The marsh holds its breath, and for a moment nothing answers but the distant bell.`,
   suggestedActions: [{ label: 'Listen for the bell again' }, { label: 'Wade toward the chapel' }],
-}));
+}), { wordDelayMs: 40 });
 
 const port = Number(process.env.PORT ?? 3000);
 const app = buildApp({ narrator, logger: true });

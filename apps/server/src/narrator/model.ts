@@ -8,13 +8,16 @@ export interface NarratorRequest {
   playerAction: PlayerAction;
 }
 
-// Adapters return the model's raw output; the game loop validates it against narratorResponseSchema.
+export interface NarratorStream {
+  narrationDelta(text: string): void;
+}
+
+// Returns raw output because model output can't be trusted until the game loop validates it.
 export interface NarratorModel {
-  respond(request: NarratorRequest): Promise<unknown>;
+  respond(request: NarratorRequest, stream: NarratorStream): Promise<unknown>;
 }
 
 export const narratorResponseSchema = z.object({
   narration: z.string().min(1),
   suggestedActions: z.array(z.object({ label: z.string().min(1) })).min(2).max(4),
 });
-
