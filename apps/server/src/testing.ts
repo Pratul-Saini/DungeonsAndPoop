@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { CLASSES } from '@dap/engine';
+import { CLASSES, type Dice } from '@dap/engine';
 import { buildApp } from './app.ts';
 import type { CharacterCreationRequest } from './api/schemas.ts';
 import type { NarratorModel } from './narrator/model.ts';
@@ -21,8 +21,11 @@ export const wren: CharacterCreationRequest = {
   attributes: CLASSES.Rogue.recommendedSpread,
 };
 
-export const startApp = (narrator: NarratorModel, store = new AdventureStore(new DatabaseSync(':memory:'))) =>
-  buildApp({ narrator, store });
+export const startApp = (
+  narrator: NarratorModel,
+  store = new AdventureStore(new DatabaseSync(':memory:')),
+  dice?: Dice,
+) => buildApp({ narrator, store, ...(dice && { dice }) });
 
 export async function createAdventure(app: App, character: CharacterCreationRequest = wren): Promise<string> {
   const res = await app.inject({ method: 'POST', url: '/api/adventures', payload: character });

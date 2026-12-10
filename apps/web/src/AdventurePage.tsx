@@ -1,10 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { AdventureView, LogEntry, NarratorStatus, PlayerActionEvent } from '@dap/server/api';
+import { DIFFICULTIES } from '@dap/engine';
+import type { AdventureView, LogEntry, NarratorStatus, PlayerActionEvent, SkillCheckView } from '@dap/server/api';
 import { getAdventure, submitPlayerAction } from './api.ts';
+import { DiceLedger } from './DiceLedger.tsx';
 import { LIBRARY_HREF } from './routes.ts';
 
 const ROMAN = ['i', 'ii', 'iii', 'iv'];
 type Source = Extract<LogEntry, { kind: 'action' }>['source'];
+
+// What the Narrator has written so far: narration leading up to a Skill Check, the check, then the text after it.
+interface Draft {
+  leadIn: string;
+  check: SkillCheckView | null;
+  text: string;
+}
+const EMPTY_DRAFT: Draft = { leadIn: '', check: null, text: '' };
 
 const STATUS_TEXT: Record<NarratorStatus, string> = {
   thinking: 'The Narrator is thinking…',
@@ -18,7 +28,7 @@ export function AdventurePage({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<NarratorStatus>('thinking');
   const [pendingAction, setPendingAction] = useState<{ text: string; source: Source } | null>(null);
-  const [streamed, setStreamed] = useState('');
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [custom, setCustom] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -28,7 +38,7 @@ export function AdventurePage({ id }: { id: string }) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
-  }, [adventure?.log.length, streamed.length]);
+  }, [adventure?.log.length, draft]);
 
   if (!adventure) return <div className="book">{error && <p className="slip">{error}</p>}</div>;
 
@@ -39,7 +49,7 @@ export function AdventurePage({ id }: { id: string }) {
     setError(null);
     setStatus('thinking');
     setPendingAction(pending);
-    setStreamed('');
+    setDraft(EMPTY_DRAFT);
     try {
       await submitPlayerAction(adventure.id, request, onEvent);
     } catch (err) {
@@ -47,7 +57,7 @@ export function AdventurePage({ id }: { id: string }) {
     } finally {
       setBusy(false);
       setPendingAction(null);
-      setStreamed('');
+      setDraft(EMPTY_DRAFT);
     }
   };
 
@@ -60,13 +70,20 @@ export function AdventurePage({ id }: { id: string }) {
   const onEvent = (event: PlayerActionEvent) => {
     switch (event.type) {
       case 'narratorStatus':
-        if (event.status === 'retrying') setStreamed('');
+        if (event.status === 'retrying') setDraft((d) => ({ ...d, text: '' }));
         return setStatus(event.status);
       case 'narrationDelta':
-        return setStreamed((text) => text + event.text);
+        return setDraft((d) => ({ ...d, text: d.text + event.text }));
+      case 'skillCheckAnnounced':
+        return setDraft((d) => ({ leadIn: d.text, check: event.check, text: '' }));
+      case 'skillCheckResolved':
+        return setDraft((d) => ({ ...d, check: event.check }));
       case 'logEntry':
-        if (event.entry.kind === 'action') setPendingAction(null);
-        if (event.entry.kind === 'narration') setStreamed('');
+        // The log now holds everything the draft showed.
+        if (event.entry.kind === 'action') {
+          setPendingAction(null);
+          setDraft(EMPTY_DRAFT);
+        }
         return setAdventure((a) => a && { ...a, log: [...a.log, event.entry] });
       case 'stateApplied':
         setCustom('');
@@ -88,7 +105,9 @@ export function AdventurePage({ id }: { id: string }) {
         <div className="prose">
           <Log log={adventure.log} />
           {pendingAction && <ActionLine {...pendingAction} />}
-          {streamed && <p className="p">{streamed}</p>}
+          {draft.leadIn && <p className="p">{draft.leadIn}</p>}
+          {draft.check && <DiceLedger check={draft.check} live />}
+          {draft.text && <p className="p">{draft.text}</p>}
           {busy && <p className="status">✒ {STATUS_TEXT[status]}</p>}
         </div>
 
@@ -98,7 +117,13 @@ export function AdventurePage({ id }: { id: string }) {
             {adventure.suggestedActions.map((s, i) => (
               <li key={s.label}>
                 <button disabled={busy} onClick={() => act({ text: s.label, source: 'suggested' }, { kind: 'suggested', index: i })}>
-                  <span className="numeral">{ROMAN[i]}.</span> {s.label}…
+                  <span className="numeral">{ROMAN[i]}.</span>
+                  <span>{s.label}…</span>
+                  {s.check && (
+                    <span className="choice-hint">
+                      {s.check.attribute} · {s.check.difficulty} ({DIFFICULTIES[s.check.difficulty]})
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
@@ -154,6 +179,14 @@ function Log({ log }: { log: LogEntry[] }) {
       }
       case 'action':
         return <ActionLine key={i} text={entry.text} source={entry.source} />;
+      case 'skillCheck':
+        return <DiceLedger key={i} check={entry.check} />;
+      case 'stateChange':
+        return (
+          <p key={i} className="state-change">
+            {entry.changes.join(' · ')}
+          </p>
+        );
     }
   });
 }

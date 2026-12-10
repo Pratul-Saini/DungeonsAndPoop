@@ -1,8 +1,9 @@
+import { randomInt } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { createCharacter, type AdventureState, type PlayerAction } from '@dap/engine';
+import { createCharacter, type AdventureState, type Dice, type PlayerAction } from '@dap/engine';
 import type { FastifyReply } from 'fastify';
 import {
   adventureParamsSchema,
@@ -28,13 +29,16 @@ import type { AdventureStore } from './store.ts';
 export interface AppOptions {
   narrator: NarratorModel;
   store: AdventureStore;
+  dice?: Dice;
   logger?: boolean;
 }
+
+const d20: Dice = () => randomInt(1, 21);
 
 const messageSchema = z.object({ message: z.string() });
 const rejectedSchema = messageSchema.extend({ errors: z.array(z.string()) });
 
-export function buildApp({ narrator, store, logger = false }: AppOptions) {
+export function buildApp({ narrator, store, dice = d20, logger = false }: AppOptions) {
   const app = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -103,7 +107,7 @@ export function buildApp({ narrator, store, logger = false }: AppOptions) {
 
       const { stream, emit } = eventStream<PlayerActionEvent>();
 
-      takePlayerAction(adventure, playerAction, narrator, store, emit)
+      takePlayerAction(adventure, playerAction, { narrator, store, dice }, emit)
         .catch((err: unknown) => {
           req.log.error(err, 'Player Action failed');
           emit({ type: 'error', message: ACTION_NOT_USED_UP, actionConsumed: false });
@@ -132,5 +136,5 @@ const sendStream = (reply: FastifyReply, stream: PassThrough) =>
 function toPlayerAction(request: PlayerActionRequest, state: AdventureState): PlayerAction | undefined {
   if (request.kind === 'custom') return { text: request.text, source: 'custom' };
   const suggestion = state.suggestedActions[request.index];
-  return suggestion && { text: suggestion.label, source: 'suggested' };
+  return suggestion && { text: suggestion.label, source: 'suggested', ...(suggestion.check && { check: suggestion.check }) };
 }

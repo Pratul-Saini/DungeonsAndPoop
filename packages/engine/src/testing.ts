@@ -1,4 +1,4 @@
-import { createCharacter, type AdventureSkeleton } from './index.ts';
+import { createCharacter, type AdventureSkeleton, type Dice } from './index.ts';
 import { CLASSES } from './rulebook.ts';
 
 // Fixtures shared by the engine's tests.
@@ -47,3 +47,13 @@ export const skeleton: AdventureSkeleton = {
     },
   ],
 };
+
+// A dice source that rolls the given values in order.
+export function rolls(...values: number[]): Dice {
+  const queue = [...values];
+  return () => {
+    const next = queue.shift();
+    if (next === undefined) throw new Error('The test dice ran out of rolls');
+    return next;
+  };
+}

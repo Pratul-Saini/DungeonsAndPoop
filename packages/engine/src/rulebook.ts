@@ -11,7 +11,24 @@ export const RELATIONSHIPS = ['Hostile', 'Unfriendly', 'Neutral', 'Friendly', 'T
 export type Relationship = (typeof RELATIONSHIPS)[number];
 
 // Balance numbers tuned in playtesting; the boss matches the level an Adventure is meant to end at.
-export const BALANCE = { bossLevel: 5 } as const;
+export const BALANCE = { bossLevel: 5, situationalModifier: { min: -2, max: 2 } } as const;
+
+export const DIFFICULTIES = { Easy: 5, Moderate: 10, Hard: 15 } as const;
+export type Difficulty = keyof typeof DIFFICULTIES;
+
+export const DEGREES_OF_SUCCESS = [
+  'Exceptional Success',
+  'Success',
+  'Partial Success',
+  'Failure',
+  'Severe Failure',
+] as const;
+export type DegreeOfSuccess = (typeof DEGREES_OF_SUCCESS)[number];
+
+export const CONSEQUENCE_TIERS = ['minor', 'moderate', 'major'] as const;
+export type ConsequenceTier = (typeof CONSEQUENCE_TIERS)[number];
+export const CONSEQUENCE_KINDS = ['harm', 'loss', 'complication'] as const;
+export type ConsequenceKind = (typeof CONSEQUENCE_KINDS)[number];
 
 export const ITEM_KINDS = ['weapon', 'armor', 'consumable'] as const;
 

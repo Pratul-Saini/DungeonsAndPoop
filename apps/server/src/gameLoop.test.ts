@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import type { Dice } from '@dap/engine';
 import { describe, expect, it } from 'vitest';
 import { RECENT_EXCHANGES } from './gameLoop.ts';
 import { ScriptedNarrator } from './narrator/scripted.ts';
@@ -18,8 +19,8 @@ function deferred() {
   return { promise, resolve };
 }
 
-const appWithAdventure = async (narrator: ScriptedNarrator, store?: AdventureStore) => {
-  const app = startApp(narrator, store);
+const appWithAdventure = async (narrator: ScriptedNarrator, store?: AdventureStore, dice?: Dice) => {
+  const app = startApp(narrator, store, dice);
   return { app, id: await createAdventure(app) };
 };
 
@@ -167,6 +168,93 @@ describe('invalid Narrator responses', () => {
     expect(failed.some((e) => e.type === 'logEntry' || e.type === 'stateApplied')).toBe(false);
     expect(await getAdventure(app, id)).toEqual(before);
     expect(parseSse((await submit(app, id, 'I ask who rings the bell')).payload).at(-1)?.type).toBe('stateApplied');
+  });
+});
+
+describe('an uncertain action', () => {
+  const rolls = (...values: number[]): Dice => () => {
+    const next = values.shift();
+    if (next === undefined) throw new Error('The dice were rolled more times than expected');
+    return next;
+  };
+  const latchCheck = {
+    narration: 'You crouch by the rusted latch, listening for the warden.',
+    suggestedActions: [{ label: 'Wait' }, { label: 'Leave' }],
+    toolCalls: [
+      {
+        tool: 'request_skill_check',
+        targetId: 'chapel-door',
+        attribute: 'Dexterity',
+        difficulty: 'Moderate',
+        situationalModifier: 1,
+        reason: 'The fog muffles you',
+      },
+    ],
+    classification: 'uncertain',
+  };
+  const announced = {
+    targetId: 'chapel-door',
+    attribute: 'Dexterity',
+    difficulty: 'Moderate',
+    threshold: 10,
+    attributeModifier: 3,
+    situationalModifier: 1,
+    reason: 'The fog muffles you',
+  };
+  const latchLifts = {
+    narration: 'The latch lifts without a sound.',
+    suggestedActions: [{ label: 'Step inside' }, { label: 'Listen at the door' }],
+    toolCalls: [],
+  };
+
+  it('announces the Skill Check, rolls it, narrates the result in a second call, and keeps the dice ledger in the log', async () => {
+    const narrator = new ScriptedNarrator([latchCheck, latchLifts]);
+    const { app, id } = await appWithAdventure(narrator, undefined, rolls(12));
+
+    const events = parseSse((await submit(app, id, 'I slip the latch')).payload);
+
+    expect(statusSequence(events)).toEqual([
+      'narratorStatus:thinking',
+      'narrationDelta',
+      'skillCheckAnnounced',
+      'skillCheckResolved',
+      'narratorStatus:thinking',
+      'narrationDelta',
+      'narratorStatus:enteringChanges',
+      'logEntry',
+      'stateApplied',
+    ]);
+    const rolled = { ...announced, roll: 12, total: 16, degree: 'Success' };
+    expect(events.find((e) => e.type === 'skillCheckAnnounced')?.data.check).toEqual(announced);
+    expect(events.find((e) => e.type === 'skillCheckResolved')?.data.check).toEqual(rolled);
+    expect(narrator.requests[1]?.skillCheck).toEqual(rolled);
+
+    const adventure = await getAdventure(app, id);
+    expect(adventure.log.slice(-4)).toEqual([
+      { kind: 'action', text: 'I slip the latch', source: 'custom' },
+      { kind: 'narration', text: latchCheck.narration },
+      { kind: 'skillCheck', check: rolled },
+      { kind: 'narration', text: latchLifts.narration },
+    ]);
+    expect(adventure.suggestedActions).toEqual(latchLifts.suggestedActions);
+  });
+
+  it('retries a Partial Success narrated without a consequence, keeping the same roll', async () => {
+    const consequence = { tool: 'propose_consequence', tier: 'minor', kind: 'complication', reason: 'The hinge shrieks' };
+    const narrator = new ScriptedNarrator([latchCheck, latchLifts, { ...latchLifts, toolCalls: [consequence] }]);
+    const { app, id } = await appWithAdventure(narrator, undefined, rolls(5));
+
+    const events = parseSse((await submit(app, id, 'I slip the latch')).payload);
+
+    expect(narrator.requests).toHaveLength(3);
+    expect(narrator.requests[2]?.retry?.errors.join('\n')).toMatch(/propose_consequence/);
+    expect(narrator.requests[2]?.skillCheck).toMatchObject({ roll: 5, degree: 'Partial Success' });
+    expect(events.at(-1)?.type).toBe('stateApplied');
+    expect((await getAdventure(app, id)).log.at(-1)).toEqual({ kind: 'narration', text: latchLifts.narration });
+    expect((await getAdventure(app, id)).log.at(-2)).toEqual({
+      kind: 'stateChange',
+      changes: ['A minor complication: The hinge shrieks'],
+    });
   });
 });
 

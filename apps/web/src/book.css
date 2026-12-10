@@ -8,6 +8,9 @@
   --gilt-soft: #e8cf86;
   --slate: #44556a;
   --leather: #2c1c14;
+  --oxblood-2: #9b2c2f;
+  --green: #2f5d3a;
+  --amber: #a5661a;
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   --hand: 'Bradley Hand', 'Segoe Print', 'Apple Chancery', 'Comic Sans MS', cursive;
 }
@@ -79,12 +82,14 @@ ol { margin: 0; padding: 0; list-style: none; }
 .choices { clear: both; max-width: 680px; margin-top: 18px; padding-top: 18px; border-top: 1px solid rgba(42, 29, 18, 0.2); }
 .choices-head { font-variant: small-caps; letter-spacing: 0.12em; color: var(--oxblood); font-size: 15px; margin-bottom: 6px; }
 .choices li button {
+  display: grid; grid-template-columns: 2.4em 1fr auto; align-items: baseline; gap: 6px;
   width: 100%; text-align: left; background: none; border: 0;
   border-bottom: 1px dotted rgba(42, 29, 18, 0.22); padding: 9px 6px; font-size: 18px;
 }
 .choices li button:disabled { opacity: 0.42; }
 .choices li button:not(:disabled):hover { background: rgba(122, 31, 34, 0.05); }
-.numeral { color: var(--oxblood); font-weight: bold; margin-right: 0.6em; }
+.numeral { color: var(--oxblood); font-weight: bold; }
+.choice-hint { font-size: 13px; font-style: italic; color: var(--slate); white-space: nowrap; }
 
 .write { display: flex; gap: 10px; align-items: flex-end; margin-top: 14px; }
 .write input {
@@ -197,3 +202,43 @@ a { color: inherit; }
   .page, .creation { padding: 40px 28px 32px; }
   .margin-note { position: static; display: block; width: auto; text-align: left; transform: none; }
 }
+
+/* the dice ledger */
+.ledger {
+  float: right; clear: right; width: 236px; margin: 0.3em -24px 1em 22px; padding: 10px 14px 12px;
+  background: #fbf4e2; border: 1px solid var(--ink-soft); outline: 3px double rgba(42, 29, 18, 0.25); outline-offset: 2px;
+  font-size: 14px; line-height: 1.4; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); animation: ledger-in 0.4s ease-out;
+}
+@keyframes ledger-in { from { opacity: 0; transform: translateY(6px); } }
+.ledger-head {
+  font-variant: small-caps; letter-spacing: 0.12em; font-size: 12px; color: var(--oxblood);
+  border-bottom: 1px solid rgba(42, 29, 18, 0.25); margin-bottom: 6px; padding-bottom: 2px;
+}
+.ledger-target { font-style: italic; color: var(--ink-soft); }
+.ledger-wait { font-style: italic; color: var(--ink-faint); margin-top: 6px; }
+.ledger-roll { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.die {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 4px;
+  border: 1.5px solid var(--ink); border-radius: 6px; background: #fff; font-weight: bold; font-variant-numeric: tabular-nums;
+}
+.die.is-rolling { animation: shake 0.18s infinite; color: var(--oxblood); }
+@keyframes shake { 0% { transform: rotate(-12deg); } 50% { transform: rotate(10deg) translateY(-2px); } 100% { transform: rotate(-12deg); } }
+.ledger-sum { width: 100%; border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.ledger-sum td { padding: 2px 0; border-bottom: 1px dotted rgba(42, 29, 18, 0.25); }
+.ledger-sum td:last-child { text-align: right; }
+.ledger-sum .die { min-width: 24px; height: 22px; font-size: 13px; }
+.ledger-sum .is-total td { border-top: 1px solid var(--ink); border-bottom: 0; font-weight: bold; }
+.ledger-sum .is-vs td { color: var(--ink-soft); font-style: italic; border-bottom: 0; }
+.degree {
+  margin-top: 8px; text-align: center; padding: 4px 6px; font-variant: small-caps; letter-spacing: 0.08em;
+  font-weight: bold; color: #fff; border-radius: 2px; animation: pop 0.45s ease-out;
+}
+@keyframes pop { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.degree.deg-exc { background: linear-gradient(var(--gilt), #8a6514); box-shadow: 0 0 0 2px var(--gilt-soft); }
+.degree.deg-suc { background: var(--green); }
+.degree.deg-par { background: var(--amber); }
+.degree.deg-fail { background: var(--oxblood-2); }
+.degree.deg-sev { background: #2a0c0c; }
+.ledger.deg-exc { border-color: var(--gilt); }
+
+.state-change { clear: both; font-size: 15px; font-style: italic; color: var(--oxblood); margin: 0.4em 0 1em; }

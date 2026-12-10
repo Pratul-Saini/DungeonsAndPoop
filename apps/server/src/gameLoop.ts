@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import {
+  announceSkillCheck,
   apply,
   beginAdventure,
   currentLocation,
+  outcomeErrors,
+  rollSkillCheck,
   type AdventureEvent,
   type AdventureSkeleton,
   type Character,
+  type Dice,
   type PlayerAction,
 } from '@dap/engine';
 import type {
@@ -19,6 +23,7 @@ import type {
 import type { z, ZodError } from 'zod';
 import { STEP_DEFINITIONS, type StepDefinition } from './narrator/generation.ts';
 import {
+  narratorResponseSchema,
   narratorResponseSchemaFor,
   type NarratorModel,
   type NarratorRequest,
@@ -28,8 +33,8 @@ import {
 import type { AdventureStore, LibraryEntry, StoredAdventure } from './store.ts';
 
 export const RECENT_EXCHANGES = 6;
-// ADR-0003: the call budget per Player Action, spent here on one retry.
-const MAX_NARRATOR_CALLS = 2;
+// Each Narrator call (ADR-0003) may be retried once with its validation errors.
+const MAX_ATTEMPTS = 2;
 
 export const ACTION_NOT_USED_UP = 'The Narrator lost the thread. Your action was not used up.';
 
@@ -84,18 +89,37 @@ export async function generateAdventure(
 export async function takePlayerAction(
   adventure: StoredAdventure,
   playerAction: PlayerAction,
-  narrator: NarratorModel,
-  store: AdventureStore,
+  { narrator, store, dice }: { narrator: NarratorModel; store: AdventureStore; dice: Dice },
   emit: (event: PlayerActionEvent) => void,
 ): Promise<void> {
-  const response = await narrate(
-    { adventure: adventure.state, recentExchanges: recentExchanges(adventure.log), chronicle: [], playerAction },
-    narrator,
-    emit,
-  );
-  if (!response) {
-    emit({ type: 'error', message: ACTION_NOT_USED_UP, actionConsumed: false });
-    return;
+  const notUsedUp = () => emit({ type: 'error', message: ACTION_NOT_USED_UP, actionConsumed: false });
+  const request: NarratorRequest = {
+    adventure: adventure.state,
+    recentExchanges: recentExchanges(adventure.log),
+    chronicle: [],
+    playerAction,
+  };
+  const announce = (response: NarratorResponse) =>
+    announceSkillCheck(adventure.state, { action: playerAction, ...response });
+
+  const first = await narrate(request, narrator, emit, (response) => {
+    const announced = announce(response);
+    return announced.ok ? [] : announced.errors;
+  });
+  if (!first) return notUsedUp();
+
+  let final = first;
+  let skillCheck;
+  const announced = announce(first);
+  if (announced.ok && announced.check) {
+    emit({ type: 'skillCheckAnnounced', check: announced.check });
+    const check = rollSkillCheck(announced.check, dice);
+    emit({ type: 'skillCheckResolved', check });
+    // A failed second call discards the roll too, since nothing of the action is applied.
+    const second = await narrate({ ...request, skillCheck: check }, narrator, emit, (r) => outcomeErrors(check, r.toolCalls));
+    if (!second) return notUsedUp();
+    skillCheck = { leadIn: first.narration, leadInToolCalls: first.toolCalls, check };
+    final = second;
   }
 
   // Only once the narration is complete, so numbers never contradict text still being read.
@@ -103,10 +127,11 @@ export async function takePlayerAction(
   const { state, events } = apply(adventure.state, {
     type: 'resolvePlayerAction',
     action: playerAction,
-    narration: response.narration,
-    suggestedActions: response.suggestedActions,
-    toolCalls: response.toolCalls,
-    classification: response.classification,
+    narration: final.narration,
+    suggestedActions: final.suggestedActions,
+    toolCalls: final.toolCalls,
+    classification: first.classification,
+    ...(skillCheck && { skillCheck }),
   });
   const entries = events.map(toLogEntry);
   store.recordPlayerAction(adventure.id, state, entries);
@@ -126,8 +151,10 @@ async function narrate(
   request: NarratorRequest,
   narrator: NarratorModel,
   emit: (event: PlayerActionEvent) => void,
+  rules: (response: NarratorResponse) => string[],
 ): Promise<NarratorResponse | undefined> {
-  const schema = narratorResponseSchemaFor(request.playerAction.source);
+  // The classification was settled by the call that requested the Skill Check.
+  const schema = request.skillCheck ? narratorResponseSchema : narratorResponseSchemaFor(request.playerAction.source);
   emit({ type: 'narratorStatus', status: 'thinking' });
   return callWithOneRetry(
     (retry) =>
@@ -135,7 +162,7 @@ async function narrate(
         { ...request, ...(retry && { retry }) },
         { narrationDelta: (text) => emit({ type: 'narrationDelta', text }) },
       ),
-    (raw) => validate(schema, raw),
+    (raw) => validate(schema, raw, rules),
     () => emit({ type: 'narratorStatus', status: 'retrying' }),
   );
 }
@@ -149,7 +176,7 @@ async function callWithOneRetry<T>(
   onRetry: () => void,
 ): Promise<T | undefined> {
   let retry: RejectedResponse | undefined;
-  for (let n = 1; n <= MAX_NARRATOR_CALLS; n++) {
+  for (let n = 1; n <= MAX_ATTEMPTS; n++) {
     if (retry) onRetry();
     const raw = await call(retry);
     const result = check(raw);
@@ -200,5 +227,9 @@ function toLogEntry(event: AdventureEvent): LogEntry {
       return { kind: 'scene', title: event.title };
     case 'narrated':
       return event.refusal ? { kind: 'narration', text: event.text, refusal: true } : { kind: 'narration', text: event.text };
+    case 'skillChecked':
+      return { kind: 'skillCheck', check: event.check };
+    case 'consequenceIncurred':
+      return { kind: 'stateChange', changes: [`A ${event.tier} ${event.kind}: ${event.reason}`] };
   }
 }

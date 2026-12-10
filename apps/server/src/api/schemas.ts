@@ -1,4 +1,4 @@
-import { ATTRIBUTES, CLASS_NAMES, ITEM_KINDS, RESOURCES } from '@dap/engine';
+import { ATTRIBUTES, CLASS_NAMES, DEGREES_OF_SUCCESS, DIFFICULTIES, ITEM_KINDS, RESOURCES } from '@dap/engine';
 import { z } from 'zod';
 
 export const attributeSchema = z.enum(ATTRIBUTES);
@@ -8,18 +8,35 @@ const attributesSchema = z.object(Object.fromEntries(ATTRIBUTES.map((a) => [a, z
   (typeof ATTRIBUTES)[number],
   z.ZodNumber
 >);
-export const difficultySchema = z.enum(['Easy', 'Moderate', 'Hard']);
+export const difficultySchema = z.enum(Object.keys(DIFFICULTIES) as (keyof typeof DIFFICULTIES)[]);
 
 export const suggestedActionSchema = z.object({
   label: z.string().min(1),
   check: z.object({ targetId: z.string().min(1), attribute: attributeSchema, difficulty: difficultySchema }).optional(),
 });
+
+// roll, total and degree are absent while the Skill Check is only announced.
+export const skillCheckSchema = z.object({
+  targetId: z.string(),
+  attribute: attributeSchema,
+  difficulty: difficultySchema,
+  threshold: z.int(),
+  attributeModifier: z.int(),
+  situationalModifier: z.int(),
+  reason: z.string(),
+  roll: z.int().optional(),
+  total: z.int().optional(),
+  degree: z.enum(DEGREES_OF_SUCCESS).optional(),
+});
+export type SkillCheckView = z.infer<typeof skillCheckSchema>;
 export type SuggestedActionView = z.infer<typeof suggestedActionSchema>;
 
 export const logEntrySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('scene'), title: z.string() }),
   z.object({ kind: z.literal('narration'), text: z.string(), refusal: z.boolean().optional() }),
   z.object({ kind: z.literal('action'), text: z.string(), source: z.enum(['suggested', 'custom', 'combat']) }),
+  z.object({ kind: z.literal('skillCheck'), check: skillCheckSchema }),
+  z.object({ kind: z.literal('stateChange'), changes: z.array(z.string()) }),
 ]);
 export type LogEntry = z.infer<typeof logEntrySchema>;
 
@@ -93,6 +110,8 @@ export type AdventureCreationEvent = z.infer<typeof adventureCreationEventSchema
 export const playerActionEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('narratorStatus'), status: narratorStatusSchema }),
   z.object({ type: z.literal('narrationDelta'), text: z.string() }),
+  z.object({ type: z.literal('skillCheckAnnounced'), check: skillCheckSchema }),
+  z.object({ type: z.literal('skillCheckResolved'), check: skillCheckSchema }),
   z.object({ type: z.literal('logEntry'), entry: logEntrySchema }),
   z.object({ type: z.literal('stateApplied'), adventure: adventureViewSchema }),
   z.object({ type: z.literal('error'), message: z.string(), actionConsumed: z.boolean() }),

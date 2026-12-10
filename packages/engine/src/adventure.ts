@@ -1,25 +1,42 @@
 import type { Character } from './character.ts';
-import type { Attribute, Relationship } from './rulebook.ts';
+import type { Attribute, ConsequenceKind, ConsequenceTier, Difficulty, Relationship } from './rulebook.ts';
 import type { Boss, MainQuest, SignificantNpc, SkeletonLocation } from './skeleton.ts';
+import type { RolledSkillCheck } from './skillCheck.ts';
 
 export type ActionSource = 'suggested' | 'custom' | 'combat';
+
+export interface CheckHint {
+  targetId: string;
+  attribute: Attribute;
+  difficulty: Difficulty;
+}
 
 export interface PlayerAction {
   text: string;
   source: ActionSource;
+  // The check a chosen suggestion promised, which binds the Narrator.
+  check?: CheckHint;
 }
-
-export type Difficulty = 'Easy' | 'Moderate' | 'Hard';
 
 export interface SuggestedAction {
   label: string;
-  check?: { targetId: string; attribute: Attribute; difficulty: Difficulty };
+  check?: CheckHint;
 }
 
 export type Classification = 'guaranteed' | 'uncertain' | 'impossible';
 
 // Proposals from the Narrator; the engine decides whether and how they apply.
-export type NarratorToolCall = { tool: 'start_scene'; title: string };
+export type NarratorToolCall =
+  | { tool: 'start_scene'; title: string }
+  | {
+      tool: 'request_skill_check';
+      targetId: string;
+      attribute: Attribute;
+      difficulty: Difficulty;
+      situationalModifier: number;
+      reason: string;
+    }
+  | { tool: 'propose_consequence'; tier: ConsequenceTier; kind: ConsequenceKind; reason: string };
 
 export interface Location extends Omit<SkeletonLocation, 'connections'> {
   connections: string[];
@@ -54,6 +71,8 @@ export type Command =
       suggestedActions: SuggestedAction[];
       toolCalls?: NarratorToolCall[];
       classification?: Classification;
+      // The first Narrator response, which led up to the Skill Check rolled before this narration.
+      skillCheck?: { leadIn: string; leadInToolCalls?: NarratorToolCall[]; check: RolledSkillCheck };
     }
   | {
       type: 'openAdventure';
@@ -65,7 +84,9 @@ export type Command =
 export type AdventureEvent =
   | { type: 'playerActed'; text: string; source: ActionSource }
   | { type: 'sceneStarted'; title: string }
-  | { type: 'narrated'; text: string; refusal?: boolean };
+  | { type: 'narrated'; text: string; refusal?: boolean }
+  | { type: 'skillChecked'; check: RolledSkillCheck }
+  | { type: 'consequenceIncurred'; tier: ConsequenceTier; kind: ConsequenceKind; reason: string };
 
 export interface ApplyResult {
   state: AdventureState;
@@ -84,17 +105,25 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
           ],
         };
       }
+      const leadIn: AdventureEvent[] = command.skillCheck
+        ? [
+            ...(command.skillCheck.leadInToolCalls ?? []).flatMap(applyToolCall),
+            { type: 'narrated', text: command.skillCheck.leadIn },
+            { type: 'skillChecked', check: command.skillCheck.check },
+          ]
+        : [];
       return {
         state: { ...state, suggestedActions: command.suggestedActions },
         events: [
           { type: 'playerActed', text: command.action.text, source: command.action.source },
-          ...(command.toolCalls ?? []).map(applyToolCall),
+          ...leadIn,
+          ...(command.toolCalls ?? []).flatMap(applyToolCall),
           { type: 'narrated', text: command.narration },
         ],
       };
     case 'openAdventure': {
       // Arriving at the starting location opens a Scene even if the Narrator named none.
-      const scenes = (command.toolCalls ?? []).map(applyToolCall);
+      const scenes = (command.toolCalls ?? []).flatMap(applyToolCall);
       return {
         state: { ...state, suggestedActions: command.suggestedActions },
         events: [
@@ -110,9 +139,15 @@ export function currentLocation(state: AdventureState): Location {
   return state.world.locations.find((l) => l.id === state.locationId)!;
 }
 
-function applyToolCall(call: NarratorToolCall): AdventureEvent {
+// The Skill Check itself is applied from the Command, already rolled.
+function applyToolCall(call: NarratorToolCall): AdventureEvent[] {
   switch (call.tool) {
     case 'start_scene':
-      return { type: 'sceneStarted', title: call.title };
+      return [{ type: 'sceneStarted', title: call.title }];
+    case 'request_skill_check':
+      return [];
+    // Recorded only until the Character has health and an inventory to take it from.
+    case 'propose_consequence':
+      return [{ type: 'consequenceIncurred', tier: call.tier, kind: call.kind, reason: call.reason }];
   }
 }
