@@ -26,7 +26,7 @@ describe('travelling to a connected location', () => {
       { type: 'playerActed', text: 'I wade toward the chapel', source: 'custom' },
       { type: 'sceneStarted', title: 'chapel' },
       { type: 'narrated', text: 'Reeds part around you.' },
-      { type: 'stateChanged', changes: ['Discovered chapel'] },
+      { type: 'stateChanged', changes: ['Discovered chapel', 'XP 0 → 15'] },
     ]);
   });
 

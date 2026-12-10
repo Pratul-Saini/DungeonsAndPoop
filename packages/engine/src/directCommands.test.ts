@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { applyDirectCommand, beginAdventure, characterSheet, openDrawer, type AdventureState, type Item } from './index.ts';
+import {
+  applyDirectCommand,
+  beginAdventure,
+  characterSheet,
+  openDrawer,
+  type AdventureState,
+  type Character,
+  type DirectCommand,
+  type Item,
+} from './index.ts';
 import { skeleton, wren } from './testing.ts';
 
 const longsword: Item = { name: 'Longsword', kind: 'weapon', type: 'Sword', quantity: 1 };
@@ -61,15 +70,31 @@ describe('discarding', () => {
   });
 });
 
+describe('spending an attribute point', () => {
+  it('raises the attribute, and the derived statistics and current health with it', () => {
+    const after = succeed(adventureWith({ attributePoints: 2 }), { type: 'spendAttributePoint', attribute: 'Constitution' });
+
+    expect(after.character.attributes.Constitution).toBe(6);
+    expect(after.character.attributePoints).toBe(1);
+    expect(sheet(after)).toMatchObject({ health: 22, maxHealth: 22, physicalDefense: 4 });
+  });
+});
+
 describe('a Direct Command the rules do not allow', () => {
   it.each([
+    ['spending an attribute point the Character does not have', { type: 'spendAttributePoint', attribute: 'Dexterity' }],
+    [
+      'raising an attribute past the cap of 10',
+      { type: 'spendAttributePoint', attribute: 'Dexterity' },
+      { attributePoints: 1, attributes: { ...wren.attributes, Dexterity: 10 } },
+    ],
     ['equipping an item the Character does not have', { type: 'equip', item: 'Longsword' }],
     ['equipping a consumable', { type: 'equip', item: 'Healing Potion' }],
     ['consuming a weapon', { type: 'consume', item: 'Dagger' }],
     ['unequipping what is not equipped', { type: 'unequip', item: 'Healing Potion' }],
     ['drinking a Healing Potion at full health', { type: 'consume', item: 'Healing Potion' }],
-  ] as const)('is refused with a reason when %s', (_, command) => {
-    const before = adventureWith();
+  ] as [string, DirectCommand, Partial<Character>?][])('is refused with a reason when %s', (_, command, character) => {
+    const before = adventureWith(character);
 
     const result = applyDirectCommand(before, command);
 

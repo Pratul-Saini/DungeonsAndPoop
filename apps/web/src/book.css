@@ -246,6 +246,7 @@ a { color: inherit; }
   clear: both; margin: 0.4em 0 1em; padding: 4px 12px; font-size: 15px;
   border-left: 2px solid var(--gilt); background: linear-gradient(90deg, rgba(232, 207, 134, 0.4), transparent);
 }
+.level-up { border-left-width: 4px; background: linear-gradient(90deg, rgba(232, 207, 134, 0.7), transparent); }
 .state-change-cap { font-variant: small-caps; letter-spacing: 0.08em; font-size: 13px; color: #6b4a00; }
 .state-change ul { margin: 2px 0; padding-left: 1.2em; font-style: italic; color: var(--ink-soft); }
 
@@ -281,6 +282,7 @@ a { color: inherit; }
 @keyframes tug { 50% { transform: translateX(4px); } }
 .ribbon-glyph { font-size: 16px; }
 .ribbon-label { writing-mode: vertical-rl; font-variant: small-caps; letter-spacing: 0.1em; font-size: 14px; }
+.ribbon-points { position: absolute; bottom: 4px; right: 4px; font-size: 12px; font-weight: bold; color: #6b4a00; background: var(--gilt-soft); border-radius: 50%; width: 14px; height: 14px; line-height: 14px; text-align: center; }
 .ribbon-dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--gilt-soft); box-shadow: 0 0 6px 2px rgba(232, 207, 134, 0.9); animation: glow 1.2s infinite; }
 @keyframes glow { 50% { opacity: 0.4; } }
 .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(20, 10, 5, 0.35); opacity: 0; pointer-events: none; transition: opacity 0.3s; }

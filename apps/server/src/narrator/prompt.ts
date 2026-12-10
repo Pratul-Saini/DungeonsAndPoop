@@ -141,6 +141,8 @@ function describeEntry(entry: LogEntry): string {
       return `[Combat began against ${entry.enemies.join(', ')}]`;
     case 'round':
       return `[Round ${entry.round}: ${entry.events.join(' ')}]`;
+    case 'levelUp':
+      return `[Reached level ${entry.level}: ${entry.changes.join('; ')}]`;
   }
 }
 

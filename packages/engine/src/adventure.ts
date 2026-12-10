@@ -15,6 +15,7 @@ import { settleRetryLocks, type RetryLock } from './retryLocks.ts';
 import type { RolledSkillCheck } from './skillCheck.ts';
 import { travelErrors } from './travel.ts';
 import { applyNpcCall, meetPresentNpcs } from './npcs.ts';
+import { settleLevel } from './levelling.ts';
 import {
   combatChoiceErrors,
   customCombatActionErrors,
@@ -153,6 +154,7 @@ export type AdventureEvent =
   | { type: 'skillChecked'; check: RolledSkillCheck }
   | { type: 'combatStarted'; enemies: string[] }
   | { type: 'roundResolved'; round: number; results: string[] }
+  | { type: 'levelledUp'; level: number; changes: string[] }
   // Entered after the narration, so numbers never contradict text still being read.
   | { type: 'stateChanged'; changes: string[] };
 
@@ -162,6 +164,18 @@ export interface ApplyResult {
 }
 
 export function apply(state: AdventureState, command: Command): ApplyResult {
+  const applied = applyCommand(state, command);
+  const levelled = settleLevel(applied.state);
+  if (!levelled.events.length) return applied;
+  // A Scene opened by the outcome follows the level-up, which belongs to the moment just ended.
+  const sceneAt = applied.events.at(-1)?.type === 'sceneStarted' ? -1 : applied.events.length;
+  return {
+    state: markChangedDrawers(state, settleRetryLocks(levelled.state)),
+    events: [...applied.events.slice(0, sceneAt), ...levelled.events, ...applied.events.slice(sceneAt)],
+  };
+}
+
+function applyCommand(state: AdventureState, command: Command): ApplyResult {
   switch (command.type) {
     case 'resolvePlayerAction': {
       // A finished Combat stays on show only until the Character moves on.
@@ -315,7 +329,8 @@ function applyToolCall(state: AdventureState, call: NarratorToolCall): Applied {
       if (error) throw new Error(error);
       const destination = state.world.locations.find((l) => l.id === call.locationId)!;
       const locations = state.world.locations.map((l) => (l === destination ? { ...l, discovered: true } : l));
-      const moved = { ...state, locationId: destination.id, world: { ...state.world, locations } };
+      const xp = state.character.xp + (destination.discovered ? 0 : BALANCE.discoveryXp);
+      const moved = { ...state, locationId: destination.id, world: { ...state.world, locations }, character: { ...state.character, xp } };
       return {
         state: addToChronicle(moved, `${destination.discovered ? 'Travelled to' : 'Discovered'} ${destination.name}.`),
         events: [],

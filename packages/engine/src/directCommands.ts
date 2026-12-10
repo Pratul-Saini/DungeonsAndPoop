@@ -1,18 +1,24 @@
 import type { AdventureState } from './adventure.ts';
-import { characterSheet, type Character } from './character.ts';
+import { characterSheet, withRaisedMaximums, type Character } from './character.ts';
 import { markChangedDrawers } from './drawers.ts';
 import { settleRetryLocks } from './retryLocks.ts';
-import { CONSUMABLE_TYPES, type Item } from './rulebook.ts';
+import { BALANCE, CONSUMABLE_TYPES, type Attribute, type Item } from './rulebook.ts';
 
 // Applied instantly with no Narrator call, so they never cost the Player an action.
-export const DIRECT_COMMAND_TYPES = ['equip', 'unequip', 'consume', 'discard'] as const;
-export type DirectCommand = { type: (typeof DIRECT_COMMAND_TYPES)[number]; item: string };
+export const ITEM_COMMAND_TYPES = ['equip', 'unequip', 'consume', 'discard'] as const;
+type ItemCommand = { type: (typeof ITEM_COMMAND_TYPES)[number]; item: string };
+export type DirectCommand = ItemCommand | { type: 'spendAttributePoint'; attribute: Attribute };
 
 export type DirectCommandResult = { ok: true; state: AdventureState } | { ok: false; error: string };
 
 // Messages are shown to the Player as they are.
 export function applyDirectCommand(state: AdventureState, command: DirectCommand): DirectCommandResult {
   const { character } = state;
+  if (command.type === 'spendAttributePoint') {
+    const changed = spendAttributePoint(character, command.attribute);
+    if (typeof changed === 'string') return refuse(changed);
+    return { ok: true, state: markChangedDrawers(state, settleRetryLocks({ ...state, character: changed }), 'character') };
+  }
   const item = character.inventory.find((i) => i.name === command.item);
   if (!item) return refuse(`${character.name} has no ${command.item}.`);
   const changed = changeInventory(character, item, command.type);
@@ -20,7 +26,18 @@ export function applyDirectCommand(state: AdventureState, command: DirectCommand
   return { ok: true, state: markChangedDrawers(state, settleRetryLocks({ ...state, character: changed }), 'inventory') };
 }
 
-function changeInventory(character: Character, item: Item, type: DirectCommand['type']): Character | string {
+function spendAttributePoint(character: Character, attribute: Attribute): Character | string {
+  const points = character.attributePoints ?? 0;
+  if (points < 1) return `${character.name} has no attribute points to spend.`;
+  if (character.attributes[attribute] >= BALANCE.attributeCap) return `${attribute} is already at its cap of ${BALANCE.attributeCap}.`;
+  return withRaisedMaximums(character, {
+    ...character,
+    attributes: { ...character.attributes, [attribute]: character.attributes[attribute] + 1 },
+    attributePoints: points - 1,
+  });
+}
+
+function changeInventory(character: Character, item: Item, type: ItemCommand['type']): Character | string {
   switch (type) {
     case 'equip':
       if (item.kind === 'consumable') return `${item.name} is not something you can equip.`;

@@ -14,8 +14,13 @@ export type Relationship = (typeof RELATIONSHIPS)[number];
 export const BALANCE = {
   bossLevel: 5,
   situationalModifier: { min: -2, max: 2 },
-  // Total XP needed to reach each level, from level 1.
+  // Total XP needed to reach each level, from level 1; its length is the level cap.
   xpCurve: [0, 100, 250, 450, 700],
+  attributePointsPerLevel: 2,
+  // Spent points cannot raise an attribute past this.
+  attributeCap: 10,
+  // Paid for finding a location the Character had not been to.
+  discoveryXp: 15,
   health: { base: 10, perConstitution: 2, perLevel: 4 },
   resource: { base: 4, perLevel: 2 },
   // A consequence's harm, in health lost.
@@ -253,6 +258,52 @@ export const ABILITIES = {
     damage: { modifier: 1.5, defence: 'magical' },
     effect: { name: 'Slowed' },
   },
+  Cleave: {
+    name: 'Cleave',
+    description: 'A sweeping blow that strikes every Enemy.',
+    cost: 4,
+    target: 'allEnemies',
+    damage: { modifier: 1, defence: 'physical' },
+  },
+  Sunder: {
+    name: 'Sunder',
+    description: 'A crushing strike that leaves one Enemy weakened.',
+    cost: 5,
+    target: 'enemy',
+    damage: { modifier: 2, defence: 'physical' },
+    effect: { name: 'Weakened' },
+  },
+  'Poisoned Blade': {
+    name: 'Poisoned Blade',
+    description: 'A quick cut that poisons one Enemy.',
+    cost: 3,
+    target: 'enemy',
+    damage: { modifier: 1, defence: 'physical' },
+    effect: { name: 'Poisoned' },
+  },
+  Assassinate: {
+    name: 'Assassinate',
+    description: 'A killing strike, deadliest against a vulnerable Enemy, that stuns.',
+    cost: 5,
+    target: 'enemy',
+    damage: { modifier: 1.5, defence: 'physical', vulnerableModifier: 2.5 },
+    effect: { name: 'Stunned' },
+  },
+  'Arcane Ward': {
+    name: 'Arcane Ward',
+    description: 'A shimmering ward that turns aside most harm for this Round and the next.',
+    cost: 3,
+    target: 'self',
+    effect: { name: 'Protected', strength: 0.25, rounds: 2 },
+  },
+  Meteor: {
+    name: 'Meteor',
+    description: 'A falling star that strikes and burns every Enemy.',
+    cost: 6,
+    target: 'allEnemies',
+    damage: { modifier: 1.75, defence: 'magical' },
+    effect: { name: 'Burning' },
+  },
 } as const satisfies Record<string, AbilityRules>;
 export type AbilityName = keyof typeof ABILITIES;
 
@@ -260,14 +311,19 @@ export type AbilityName = keyof typeof ABILITIES;
 export const abilityRules = (name: string): AbilityRules | undefined =>
   Object.hasOwn(ABILITIES, name) ? ABILITIES[name as AbilityName] : undefined;
 
-const ability = ({ name, description, cost }: AbilityRules): Ability => ({ name, description, cost });
+export interface ClassAbility extends Ability {
+  // The level the Character learns it at.
+  level: number;
+}
+
+const ability = ({ name, description, cost }: AbilityRules, level = 1): ClassAbility => ({ name, description, cost, level });
 
 export interface CharacterClass {
   resource: Resource;
   playstyle: string;
   loadout: Item[];
   recommendedSpread: Attributes;
-  abilities: Ability[];
+  abilities: ClassAbility[];
 }
 
 export const POINT_BUY = { start: 3, points: 15, max: 8 } as const;
@@ -288,7 +344,7 @@ export const CLASSES: Record<ClassName, CharacterClass> = {
       healingPotions,
     ],
     recommendedSpread: { Strength: 8, Dexterity: 5, Constitution: 7, Intelligence: 3, Wisdom: 5, Charisma: 5 },
-    abilities: [ability(ABILITIES['Power Strike']), ability(ABILITIES.Guard)],
+    abilities: [ability(ABILITIES['Power Strike']), ability(ABILITIES.Guard), ability(ABILITIES.Cleave, 3), ability(ABILITIES.Sunder, 5)],
   },
   Rogue: {
     resource: 'Stamina',
@@ -299,7 +355,12 @@ export const CLASSES: Record<ClassName, CharacterClass> = {
       healingPotions,
     ],
     recommendedSpread: { Strength: 4, Dexterity: 8, Constitution: 5, Intelligence: 5, Wisdom: 4, Charisma: 7 },
-    abilities: [ability(ABILITIES.Backstab), ability(ABILITIES.Evasion)],
+    abilities: [
+      ability(ABILITIES.Backstab),
+      ability(ABILITIES.Evasion),
+      ability(ABILITIES['Poisoned Blade'], 3),
+      ability(ABILITIES.Assassinate, 5),
+    ],
   },
   Mage: {
     resource: 'Mana',
@@ -310,6 +371,6 @@ export const CLASSES: Record<ClassName, CharacterClass> = {
       healingPotions,
     ],
     recommendedSpread: { Strength: 3, Dexterity: 5, Constitution: 5, Intelligence: 8, Wisdom: 7, Charisma: 5 },
-    abilities: [ability(ABILITIES.Fireball), ability(ABILITIES['Ice Bolt'])],
+    abilities: [ability(ABILITIES.Fireball), ability(ABILITIES['Ice Bolt']), ability(ABILITIES['Arcane Ward'], 3), ability(ABILITIES.Meteor, 5)],
   },
 };

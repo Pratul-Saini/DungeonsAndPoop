@@ -150,8 +150,8 @@ describe('a proposed reward', () => {
     });
 
     expect(state.character).toMatchObject({ xp: 100, crowns: 40 });
-    expect(state.chronicle.at(-1)).toBe('A major reward: Freed the eel trap.');
-    expect(events.at(-1)).toEqual({ type: 'stateChanged', changes: ['XP 0 → 100', 'Crowns 10 → 40'] });
+    expect(state.chronicle).toContain('A major reward: Freed the eel trap.');
+    expect(events).toContainEqual({ type: 'stateChanged', changes: ['XP 0 → 100', 'Crowns 10 → 40'] });
   });
 
   it.each([

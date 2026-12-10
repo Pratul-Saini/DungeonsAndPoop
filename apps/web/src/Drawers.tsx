@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ATTRIBUTES } from '@dap/engine';
+import { ATTRIBUTES, BALANCE, type Attribute } from '@dap/engine';
 import type { AdventureView, DirectCommandRequest, DrawerName, ItemView } from '@dap/server/api';
 
 const RIBBONS: { key: DrawerName; label: string; glyph: string }[] = [
@@ -94,6 +94,8 @@ export function Drawers({
       <nav className={`ribbons ${open ? 'is-drawer-open' : ''}`} aria-label="Bookmarks">
         {RIBBONS.map((d) => {
           const fresh = changed.includes(d.key) && open !== d.key;
+          // Stays until the points are spent, not just until the drawer is opened.
+          const unspent = d.key === 'character' && !!adventure.character.attributePoints;
           return (
             <button
               key={d.key}
@@ -104,6 +106,7 @@ export function Drawers({
               <span className="ribbon-glyph">{d.glyph}</span>
               <span className="ribbon-label">{d.label}</span>
               {fresh && <span className="ribbon-dot" title="Changed since you last looked" />}
+              {unspent && <span className="ribbon-points" title="Attribute points to spend">+</span>}
             </button>
           );
         })}
@@ -119,7 +122,7 @@ export function Drawers({
               </button>
             </div>
             <div className="drawer-body">
-              {open === 'character' && <CharacterDrawer adventure={adventure} />}
+              {open === 'character' && <CharacterDrawer adventure={adventure} busy={busy} onCommand={onCommand} />}
               {open === 'inventory' && <InventoryDrawer adventure={adventure} busy={busy} onCommand={onCommand} />}
               {open === 'people' && <PeopleDrawer adventure={adventure} />}
               {open === 'map' && <MapDrawer adventure={adventure} />}
@@ -131,7 +134,18 @@ export function Drawers({
   );
 }
 
-function CharacterDrawer({ adventure: { character: c, sheet } }: { adventure: AdventureView }) {
+function CharacterDrawer({
+  adventure: { character: c, sheet },
+  busy,
+  onCommand,
+}: {
+  adventure: AdventureView;
+  busy: boolean;
+  onCommand: (command: DirectCommandRequest) => Promise<string | null>;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const points = c.attributePoints ?? 0;
+  const spend = async (attribute: Attribute) => setError(await onCommand({ type: 'spendAttributePoint', attribute }));
   return (
     <>
       <div className="sheet-id">
@@ -148,6 +162,12 @@ function CharacterDrawer({ adventure: { character: c, sheet } }: { adventure: Ad
       </div>
 
       <h3>Attributes</h3>
+      {points > 0 && (
+        <p className="small">
+          <strong>{points}</strong> attribute point{points === 1 ? '' : 's'} to spend, up to {BALANCE.attributeCap} in each.
+        </p>
+      )}
+      {error && <p className="slip">{error}</p>}
       <table className="attrs">
         <tbody>
           {ATTRIBUTES.map((a) => (
@@ -157,6 +177,13 @@ function CharacterDrawer({ adventure: { character: c, sheet } }: { adventure: Ad
                 <Flash value={c.attributes[a]} />
               </td>
               <td className="mod">{signed(sheet.modifiers[a])}</td>
+              {points > 0 && (
+                <td>
+                  <button disabled={busy || c.attributes[a] >= BALANCE.attributeCap} onClick={() => spend(a)} aria-label={`Raise ${a}`}>
+                    +
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

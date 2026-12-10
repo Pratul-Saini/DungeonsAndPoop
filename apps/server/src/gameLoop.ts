@@ -345,5 +345,7 @@ function toLogEntry(event: AdventureEvent): LogEntry {
       return { kind: 'combatStarted', enemies: event.enemies };
     case 'roundResolved':
       return { kind: 'round', round: event.round, events: event.results };
+    case 'levelledUp':
+      return { kind: 'levelUp', level: event.level, changes: event.changes };
   }
 }

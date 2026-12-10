@@ -183,7 +183,8 @@ export function CreateCharacterPage() {
             <ul>
               {chosen.abilities.map((ability) => (
                 <li key={ability.name}>
-                  <strong>{ability.name}</strong> ({ability.cost} {chosen.resource}): {ability.description}
+                  <strong>{ability.name}</strong> ({ability.cost} {chosen.resource}
+                  {ability.level > 1 && `, from level ${ability.level}`}): {ability.description}
                 </li>
               ))}
             </ul>

@@ -55,6 +55,17 @@ export function Log({ log }: { log: LogEntry[] }) {
             </ol>
           </div>
         );
+      case 'levelUp':
+        return (
+          <div key={i} className="state-change level-up">
+            <div className="state-change-cap">✒ Entered in your sheets · Level {entry.level}</div>
+            <ul>
+              {entry.changes.map((change, j) => (
+                <li key={j}>{change}</li>
+              ))}
+            </ul>
+          </div>
+        );
       case 'stateChange':
         return (
           <div key={i} className="state-change">

@@ -7,11 +7,11 @@ import {
   CONSUMABLE_TYPES,
   DEGREES_OF_SUCCESS,
   DIFFICULTIES,
-  DIRECT_COMMAND_TYPES,
   DRAWERS,
   ENEMY_BEHAVIOURS,
   ENEMY_STATES,
   ENEMY_TYPES,
+  ITEM_COMMAND_TYPES,
   RARITIES,
   RELATIONSHIPS,
   RESOURCES,
@@ -61,6 +61,7 @@ export const logEntrySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('combatStarted'), enemies: z.array(z.string()) }),
   // The ruled ledger of one Combat Round, as the engine resolved it.
   z.object({ kind: z.literal('round'), round: z.int(), events: z.array(z.string()) }),
+  z.object({ kind: z.literal('levelUp'), level: z.int(), changes: z.array(z.string()) }),
 ]);
 export type LogEntry = z.infer<typeof logEntrySchema>;
 
@@ -103,6 +104,7 @@ export const characterViewSchema = z.object({
   class: classSchema,
   level: z.int(),
   xp: z.int(),
+  attributePoints: z.int().optional(),
   crowns: z.int(),
   attributes: attributesSchema,
   health: z.int(),
@@ -215,10 +217,10 @@ export type AdventureView = z.infer<typeof adventureViewSchema>;
 export const adventureParamsSchema = z.object({ id: z.string() });
 export const drawerParamsSchema = adventureParamsSchema.extend({ drawer: drawerSchema });
 
-export const directCommandRequestSchema = z.object({
-  type: z.enum(DIRECT_COMMAND_TYPES),
-  item: z.string().min(1),
-});
+export const directCommandRequestSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.enum(ITEM_COMMAND_TYPES), item: z.string().min(1) }),
+  z.object({ type: z.literal('spendAttributePoint'), attribute: attributeSchema }),
+]);
 export type DirectCommandRequest = z.infer<typeof directCommandRequestSchema>;
 
 export const playerActionRequestSchema = z.discriminatedUnion('kind', [

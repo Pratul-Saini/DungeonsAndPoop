@@ -43,6 +43,8 @@ export interface Character {
   class: ClassName;
   level: number;
   xp: number;
+  // Unspent, from levelling up; absent from Characters saved before levelling existed.
+  attributePoints?: number;
   crowns: number;
   attributes: Attributes;
   health: number;
@@ -82,13 +84,14 @@ export function createCharacter(creation: CharacterCreation): CreateCharacterRes
     class: creation.class,
     level: 1,
     xp: 0,
+    attributePoints: 0,
     crowns: BALANCE.startingCrowns,
     attributes: { ...creation.attributes },
     health: 0,
     resource: rules.resource,
     resourcePoints: 0,
     inventory: rules.loadout.map((item) => ({ ...item })),
-    abilities: rules.abilities.map((ability) => ({ ...ability })),
+    abilities: abilitiesLearnedAt(creation.class, 1),
     statusEffects: [],
   };
   return { ok: true, character: { ...character, health: maxHealth(character), resourcePoints: maxResourcePoints(character) } };
@@ -125,6 +128,19 @@ export function characterSheet(character: Character): CharacterSheet {
 function scaled(base: number, modifier: number): number {
   const percent = 100 + Math.round(BALANCE.combat.scalingPerModifier * 100) * modifier;
   return Math.max(BALANCE.combat.minDamage, Math.floor((base * percent) / 100));
+}
+
+export function abilitiesLearnedAt(className: ClassName, level: number): Ability[] {
+  return CLASSES[className].abilities.filter((a) => a.level === level).map(({ name, description, cost }) => ({ name, description, cost }));
+}
+
+// A higher maximum is felt at once, so growing never leaves the Character worse off than before.
+export function withRaisedMaximums(before: Character, raised: Character): Character {
+  return {
+    ...raised,
+    health: before.health + maxHealth(raised) - maxHealth(before),
+    resourcePoints: before.resourcePoints + maxResourcePoints(raised) - maxResourcePoints(before),
+  };
 }
 
 export function maxHealth({ attributes, level }: Character): number {
