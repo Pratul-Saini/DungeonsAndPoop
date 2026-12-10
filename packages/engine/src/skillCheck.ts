@@ -113,6 +113,11 @@ export function outcomeErrors(check: RolledSkillCheck, toolCalls: NarratorToolCa
   return errors;
 }
 
+// A Partial Success still achieves what was intended, at a cost.
+export function succeeded(check?: RolledSkillCheck): check is RolledSkillCheck {
+  return !!check && ['Exceptional Success', 'Success', 'Partial Success'].includes(check.degree);
+}
+
 function degreeOfSuccess(roll: number, total: number, threshold: number): DegreeOfSuccess {
   if (roll === 20) return 'Exceptional Success';
   if (roll === 1) return 'Severe Failure';

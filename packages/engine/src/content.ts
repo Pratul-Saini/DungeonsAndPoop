@@ -3,7 +3,6 @@ import { unequipped, useOne } from './directCommands.ts';
 import {
   allowedRarities,
   BALANCE,
-  DEGREES_OF_SUCCESS,
   ENEMY_TYPES,
   REWARD_TIERS,
   type ArmorTypeName,
@@ -16,7 +15,8 @@ import {
   type WeaponTypeName,
 } from './rulebook.ts';
 import type { SignificantNpc } from './skeleton.ts';
-import type { RolledSkillCheck } from './skillCheck.ts';
+import { npcCallErrors } from './npcs.ts';
+import { succeeded, type RolledSkillCheck } from './skillCheck.ts';
 
 // Identity only (ADR-0002): the engine sets every number, quantity included.
 export type ItemIdentity =
@@ -25,7 +25,7 @@ export type ItemIdentity =
   | { name: string; kind: 'consumable'; type: ConsumableTypeName };
 
 export type EntityIdentity =
-  | ({ kind: 'npc' } & Omit<SignificantNpc, 'locationId'>)
+  | ({ kind: 'npc' } & Omit<SignificantNpc, 'locationId' | 'allies'>)
   | { kind: 'enemy'; id: string; name: string; description: string; type: EnemyTypeName; tier: EnemyTier }
   // Created as it is first opened, so its contents are fixed from then on.
   | { kind: 'container'; id: string; name: string; contents: ItemIdentity[] };
@@ -76,7 +76,6 @@ type TransferCall = Extract<NarratorToolCall, { tool: 'transfer_item' }>;
 type RewardCall = Extract<NarratorToolCall, { tool: 'propose_reward' }>;
 
 export const CHARACTER = 'character';
-const SUCCEEDED = DEGREES_OF_SUCCESS.slice(0, 3);
 
 // Checks one action's calls in order, so an item can be taken from a container opened earlier in the same action.
 // The check is the action's rolled Skill Check, if any. Messages are fed back to the Narrator on a retry.
@@ -88,6 +87,7 @@ export function contentErrors(state: AdventureState, toolCalls: NarratorToolCall
   if (toolCalls.filter((c) => c.tool === 'create_entity' && c.entity.kind === 'container').length > 1) {
     errors.push('Open at most one new container per Player Action.');
   }
+  errors.push(...npcCallErrors(state, toolCalls, check));
   let current = state;
   for (const call of toolCalls) {
     if (call.tool === 'move_to') current = { ...current, locationId: call.locationId };
@@ -119,7 +119,7 @@ function createEntity(state: AdventureState, entity: EntityIdentity): AdventureS
   switch (entity.kind) {
     case 'npc': {
       const { kind: _, ...npc } = entity;
-      return { ...state, world: { ...world, npcs: [...world.npcs, { ...npc, locationId, relationship: 'Neutral' }] } };
+      return { ...state, world: { ...world, npcs: [...world.npcs, { ...npc, locationId, relationship: 'Neutral', memories: [], alive: true, met: false }] } };
     }
     case 'enemy': {
       const { id, name, description, type, tier } = entity;
@@ -149,7 +149,7 @@ function transferItem(state: AdventureState, { item: name, from, to }: TransferC
 }
 
 function rewardErrors({ tier }: RewardCall, check?: RolledSkillCheck): string[] {
-  if (!check || !SUCCEEDED.includes(check.degree)) {
+  if (!succeeded(check)) {
     return ['A reward is earned only by a Skill Check that succeeded in this same action; propose none.'];
   }
   const cap = BALANCE.rewardCap[check.difficulty];

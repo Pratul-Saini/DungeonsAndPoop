@@ -5,6 +5,7 @@ import type { AdventureView, DirectCommandRequest, DrawerName, ItemView } from '
 const RIBBONS: { key: DrawerName; label: string; glyph: string }[] = [
   { key: 'character', label: 'Character', glyph: '☙' },
   { key: 'inventory', label: 'Inventory', glyph: '⚱' },
+  { key: 'people', label: 'People', glyph: '❦' },
   { key: 'map', label: 'Map & Chronicle', glyph: '✦' },
 ];
 
@@ -120,6 +121,7 @@ export function Drawers({
             <div className="drawer-body">
               {open === 'character' && <CharacterDrawer adventure={adventure} />}
               {open === 'inventory' && <InventoryDrawer adventure={adventure} busy={busy} onCommand={onCommand} />}
+              {open === 'people' && <PeopleDrawer adventure={adventure} />}
               {open === 'map' && <MapDrawer adventure={adventure} />}
             </div>
           </>
@@ -296,6 +298,30 @@ function InventoryDrawer({
       })}
       {!inventory.length && <p className="small">Nothing but lint.</p>}
     </>
+  );
+}
+
+function PeopleDrawer({ adventure: { people } }: { adventure: AdventureView }) {
+  if (!people.length) return <p className="small">You have met no one of note yet.</p>;
+  return (
+    <ul className="list">
+      {people.map((p) => (
+        <li key={p.id}>
+          <strong>{p.name}</strong> <span className="small">{p.role}</span>
+          <span className="tag">{p.alive ? <Flash value={p.relationship} /> : 'dead'}</span>
+          <div className="small">{p.description}</div>
+          {p.memories.length > 0 && (
+            <ul className="small">
+              {p.memories.map((m, i) => (
+                <li key={i}>
+                  <em>{m}</em>
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

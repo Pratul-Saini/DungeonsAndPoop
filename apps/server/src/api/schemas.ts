@@ -8,6 +8,7 @@ import {
   DIRECT_COMMAND_TYPES,
   DRAWERS,
   RARITIES,
+  RELATIONSHIPS,
   RESOURCES,
   WEAPON_TYPES,
 } from '@dap/engine';
@@ -141,11 +142,24 @@ export const mapSchema = z.object({
 });
 export type MapView = z.infer<typeof mapSchema>;
 
+// Met NPCs only: the engine leaves out anyone the Character has not met.
+export const personSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  role: z.string(),
+  relationship: z.enum(RELATIONSHIPS),
+  memories: z.array(z.string()),
+  alive: z.boolean(),
+});
+export type PersonView = z.infer<typeof personSchema>;
+
 export const adventureViewSchema = z.object({
   id: z.string(),
   title: z.string(),
   location: z.string(),
   map: mapSchema,
+  people: z.array(personSchema),
   chronicle: z.array(z.string()),
   character: characterViewSchema,
   sheet: sheetSchema,

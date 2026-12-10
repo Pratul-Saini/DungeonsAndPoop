@@ -14,6 +14,7 @@ import type { Boss, MainQuest, SignificantNpc, SkeletonLocation } from './skelet
 import { settleRetryLocks, type RetryLock } from './retryLocks.ts';
 import type { RolledSkillCheck } from './skillCheck.ts';
 import { travelErrors } from './travel.ts';
+import { applyNpcCall, meetPresentNpcs } from './npcs.ts';
 
 export type ActionSource = 'suggested' | 'custom' | 'combat';
 
@@ -55,7 +56,10 @@ export type NarratorToolCall =
   | { tool: 'create_entity'; entity: EntityIdentity }
   // Between the Character ("character") and a container at the current location.
   | { tool: 'transfer_item'; item: string; from: string; to: string }
-  | { tool: 'propose_reward'; tier: RewardTier; reason: string };
+  | { tool: 'propose_reward'; tier: RewardTier; reason: string }
+  | { tool: 'shift_relationship'; npcId: string; step: 1 | -1; reason: string }
+  | { tool: 'record_npc_memory'; npcId: string; text: string }
+  | { tool: 'kill_npc'; npcId: string; reason: string };
 
 export interface Location extends Omit<SkeletonLocation, 'connections'> {
   connections: string[];
@@ -64,6 +68,11 @@ export interface Location extends Omit<SkeletonLocation, 'connections'> {
 
 export interface Npc extends SignificantNpc {
   relationship: Relationship;
+  // What the NPC remembers of the Character, in their own words.
+  memories: string[];
+  alive: boolean;
+  // Set once the Character has shared a location with them, so the People drawer spoils no one.
+  met: boolean;
 }
 
 export interface World {
@@ -137,6 +146,7 @@ export function apply(state: AdventureState, command: Command): ApplyResult {
       const leadIn = applyToolCalls({ ...state, suggestedActions: command.suggestedActions }, skillCheck?.leadInToolCalls);
       const checked = skillCheck ? chronicleCheck(leadIn.state, skillCheck.check) : leadIn.state;
       const outcome = applyToolCalls(checked, command.toolCalls);
+      outcome.state = meetPresentNpcs(outcome.state);
       const changes = [...leadIn.changes, ...outcome.changes, ...describeChanges(state.character, outcome.state.character)];
       return {
         state: markChangedDrawers(state, settleRetryLocks(outcome.state, skillCheck?.check)),
@@ -227,6 +237,10 @@ function applyToolCall(state: AdventureState, call: NarratorToolCall): Applied {
     case 'transfer_item':
     case 'propose_reward':
       return { ...applyContent(state, call), events: [] };
+    case 'shift_relationship':
+    case 'record_npc_memory':
+    case 'kill_npc':
+      return { ...applyNpcCall(state, call), events: [] };
     case 'propose_consequence': {
       const note = `A ${call.tier} ${call.kind}: ${call.reason}`;
       const noted = addToChronicle(state, `${note}.`);

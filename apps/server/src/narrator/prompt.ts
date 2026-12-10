@@ -25,6 +25,8 @@ A failed Skill Check locks that attribute against that target until the Characte
 
 New content: when the Character meets someone or something not yet in the state, add a create_entity giving its identity only (name, description, Rulebook type, rarity or tier); the engine sets every number and it persists. When a chest, corpse or cache is first opened, create it as a container with what is inside, at most ${BALANCE.containerMaxItems} items no rarer than the state's lootRarityLimit. A container already in the state has been opened: describe what is left in it, never fill it again. The Character only gains an item through transfer_item from a container here to "character", and never gains crowns or XP except through the engine.
 
+People: voice each person in peopleHere true to their personality, motivations, Relationship and memories. When the Character does something a person would remember, add a record_npc_memory in their words. A Relationship moves with shift_relationship, at most one step per person per action: down whenever the Character gives them reason, but up only in the response that narrates a Skill Check that succeeded (persuading, helping, doing them a favour); flattery alone never earns it. A dead person can do nothing more. Kill a person with kill_npc only in the response narrating a Skill Check against them that succeeded; the engine turns witnesses and allies against the Character.
+
 Rewards: after a Skill Check that succeeded at overcoming a real challenge, you may add one propose_reward (${Object.entries(BALANCE.rewardCap).map(([difficulty, tier]) => `up to ${tier} for ${difficulty}`).join(', ')}) with its reason; the engine turns it into XP and crowns.`;
 
 const OUTCOME = `Narrate how the attempt turns out, true to the Degree of Success: an Exceptional Success brings an extra benefit; a Partial Success succeeds at a cost; a Failure does not achieve what was intended; a Severe Failure fails and makes things worse. After a Partial Success or a Severe Failure you must add one propose_consequence (tier minor, moderate or major; kind harm, loss or complication) with its reason; you may add one after a Failure; never after a Success. Do not request another Skill Check, and do not state the numbers, which the Player has already seen.`;
@@ -52,7 +54,7 @@ const GENERATION_TASKS: Record<GenerationStep, string> = {
     'Write the title and premise, and map 3 to 8 locations. Give each a short id and list the ids it connects to; travel works both ways. Every location must be reachable from the starting location. Mark at least one place where the Character could rest, such as an inn or shrine, as safe.',
   quest:
     'Write the main quest with 2 to 4 distinct paths to complete it, suited to different approaches such as force, guile or diplomacy. Then write the boss and place it at one of the locations by id.',
-  npcs: 'Cast 2 to 6 Significant NPCs, each placed at one of the locations by id. At least one should know something that leads toward the main quest.',
+  npcs: 'Cast 2 to 6 Significant NPCs, each placed at one of the locations by id, with the ids of any allies among them who would avenge them. At least one should know something that leads toward the main quest.',
   opening:
     'Write the opening page: the Character arrives at the starting location and first senses the premise. Use the start_scene tool call to give the first Scene a title. A classification is not needed.',
 };
@@ -78,7 +80,12 @@ function snapshot(state: AdventureState) {
       const { name, discovered } = locations.find((l) => l.id === id)!;
       return { id, name, discovered };
     }),
-    peopleHere: npcs.filter((n) => n.locationId === here.id),
+    // Only what they would know and remember; allies are revealed by the engine's reaction to a killing.
+    peopleHere: npcs
+      .filter((n) => n.locationId === here.id)
+      .map(({ id, name, description, role, personality, motivations, knowledge, relationship, memories, alive }) =>
+        alive ? { id, name, description, role, personality, motivations, knowledge, relationship, memories } : { id, name, dead: true },
+      ),
     enemiesHere: state.world.enemies
       .filter((e) => e.locationId === here.id)
       .map(({ id, name, description, type, level }) => ({ id, name, description, type, level })),

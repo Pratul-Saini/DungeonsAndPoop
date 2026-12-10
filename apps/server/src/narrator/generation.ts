@@ -57,6 +57,7 @@ export const npcsStepSchema = z.object({
         motivations: text(300),
         knowledge: text(400).describe('What they know that matters to the main quest or the Character.'),
         locationId: id.describe('Id of the location where they are found.'),
+        allies: z.array(id).max(5).describe('Ids of the other Significant NPCs who would avenge them; may be empty.'),
       }),
     )
     .max(6),

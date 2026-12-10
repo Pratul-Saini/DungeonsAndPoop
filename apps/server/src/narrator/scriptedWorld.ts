@@ -38,6 +38,7 @@ export const drownedBell = {
         motivations: 'Keep her inn above the waterline.',
         knowledge: 'Who last rang the bell, and why.',
         locationId: 'inn',
+        allies: ['hesk'],
       },
       {
         id: 'ansel',
@@ -48,6 +49,7 @@ export const drownedBell = {
         motivations: 'Atone for abandoning the chapel.',
         knowledge: 'The words of the old rite.',
         locationId: 'chapel',
+        allies: [],
       },
       {
         id: 'hesk',
@@ -58,6 +60,7 @@ export const drownedBell = {
         motivations: 'Get paid and get home before dark.',
         knowledge: 'Safe channels through the marsh.',
         locationId: 'ferry',
+        allies: [],
       },
     ],
   },

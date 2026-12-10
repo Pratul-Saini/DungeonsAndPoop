@@ -20,6 +20,7 @@ describe('validating an Adventure Skeleton', () => {
     ['an unplaced boss', { boss: { ...valid.boss, locationId: 'void' } }, /boss.*"void"/],
     ['an unplaced Significant NPC', { significantNpcs: [{ ...valid.significantNpcs[0]!, locationId: 'void' }] }, /Mira Vell.*"void"/],
     ['no Significant NPCs', { significantNpcs: [] }, /Significant NPC/],
+    ['an ally who is not a Significant NPC', { significantNpcs: [{ ...valid.significantNpcs[0]!, allies: ['nobody'] }] }, /Mira Vell.*"nobody"/],
     ['duplicate location ids', { locations: [...valid.locations, location('chapel', ['saltmarsh'])] }, /chapel.*more than once/],
   ])('rejects %s', (_, change, error) => {
     expect(skeletonErrors({ ...valid, ...change }).join('\n')).toMatch(error);

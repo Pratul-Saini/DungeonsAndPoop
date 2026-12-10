@@ -138,6 +138,22 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
   z
     .object({ tool: z.literal('propose_reward'), tier: z.enum(REWARD_TIERS), reason: z.string().min(1).max(120) })
     .describe('Reward for a challenge overcome by a successful Skill Check in this action; the engine sets the XP and crowns.'),
+  z
+    .object({
+      tool: z.literal('shift_relationship'),
+      npcId: id,
+      step: z.union([z.literal(1), z.literal(-1)]).describe('1 to warm, -1 to cool.'),
+      reason: z.string().min(1).max(120).describe('What they will remember of it, from their point of view.'),
+    })
+    .describe(
+      'Move a Significant NPC one step along Hostile, Unfriendly, Neutral, Friendly, Trusted. Up only when a Skill Check succeeded in this action; down needs only a reason.',
+    ),
+  z
+    .object({ tool: z.literal('record_npc_memory'), npcId: id, text: z.string().min(1).max(160) })
+    .describe('Something a Significant NPC will remember about the Character, from their point of view.'),
+  z
+    .object({ tool: z.literal('kill_npc'), npcId: id, reason: z.string().min(1).max(120) })
+    .describe('A Significant NPC here dies, only after a Skill Check against them succeeded in this action. Witnesses and allies will react.'),
 ]);
 
 // narration comes first so a streaming adapter can emit it before the rest of the JSON arrives.

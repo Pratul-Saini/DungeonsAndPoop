@@ -38,6 +38,8 @@ export interface SignificantNpc {
   motivations: string;
   knowledge: string;
   locationId: string;
+  // Ids of the Significant NPCs who would avenge them; alliances hold both ways.
+  allies?: string[];
 }
 
 export interface SkeletonWorld {
@@ -101,6 +103,11 @@ export function npcErrors(npcs: SignificantNpc[], locations: SkeletonLocation[])
     if (!hasLocation(locations, npc.locationId)) {
       errors.push(`${npc.name} is placed at "${npc.locationId}", which is not a location.`);
     }
+    for (const ally of npc.allies ?? []) {
+      if (ally === npc.id || !npcs.some((n) => n.id === ally)) {
+        errors.push(`${npc.name} lists "${ally}" as an ally, who is not another Significant NPC.`);
+      }
+    }
   }
   return errors;
 }
@@ -128,7 +135,13 @@ export function beginAdventure(character: Character, skeleton: AdventureSkeleton
     })),
     mainQuest: skeleton.mainQuest,
     boss: { ...skeleton.boss, level: BALANCE.bossLevel },
-    npcs: skeleton.significantNpcs.map((npc) => ({ ...npc, relationship: 'Neutral' })),
+    npcs: skeleton.significantNpcs.map((npc) => ({
+      ...npc,
+      relationship: 'Neutral',
+      memories: [],
+      alive: true,
+      met: npc.locationId === skeleton.startingLocationId,
+    })),
     enemies: [],
     containers: [],
   };
